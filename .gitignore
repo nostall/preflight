@@ -1,0 +1,4 @@
+.env
+decisions.jsonl
+watchlist.json
+__pycache__/
