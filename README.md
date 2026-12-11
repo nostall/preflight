@@ -80,10 +80,11 @@ everywhere, never presented as real-time. And `consumer_agent.py`
 proves the other half: a separate trading agent that obeys the verdict
 by policy in code, including refusing a bypass attempt.
 
-![Preflight verdict — demo fixture](docs/screenshot-1.png)
+![Preflight verdict — live CAUTION check](docs/screenshot-1.png)
 ![Pre-flight checklist and runway gauge — demo fixture](docs/screenshot-2.png)
 
-*Screenshots show the clearly-labeled demo fixture, not a live token.*
+*First screenshot: a real live check (MOONCAT, buy $500 → CAUTION by
+risk/uncertainty, 2026-12-11). Second: the clearly-labeled demo fixture.*
 
 ## How it works
 
