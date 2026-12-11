@@ -171,6 +171,34 @@
   .ok-note::before{content:"✓ ";color:var(--green);font-family:var(--mono);font-weight:800}
   #unknowns{margin-top:14px;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
 
+
+  /* ---- plain-language intro + no-key examples ---- */
+  .plain{margin:18px 0 0;font-size:19px;line-height:1.45;color:var(--paper);
+    border-left:3px solid var(--amber);padding-left:14px;max-width:52ch}
+  .plain b{color:var(--amber)}
+  .examples{border:2px solid var(--amber);background:rgba(233,161,59,.06);
+    padding:18px 20px 16px;margin:0 0 22px}
+  .examples h3{border:0;padding:0;margin:0 0 4px;font-family:var(--grot);
+    font-size:19px;font-weight:800;letter-spacing:-.01em;text-transform:none;color:var(--paper)}
+  .examples p{margin:0 0 14px;color:var(--paper-dim);font-size:14.5px}
+  .ex-grid{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:640px){.ex-grid{grid-template-columns:repeat(3,1fr)}}
+  .ex-btn{text-align:left;text-transform:none;letter-spacing:0;font-family:var(--grot);
+    background:var(--ink2);color:var(--paper);border:1px solid var(--line);padding:14px}
+  .ex-btn:hover{border-color:var(--amber)}
+  .ex-btn .ex-out{display:block;font-family:var(--mono);font-size:15px;font-weight:800;
+    letter-spacing:.12em;margin-bottom:5px}
+  .ex-btn .ex-desc{display:block;font-size:13.5px;font-weight:400;color:var(--paper-dim);line-height:1.45}
+  .ex-allow .ex-out{color:var(--green)} .ex-caution .ex-out{color:var(--amber)}
+  .ex-block .ex-out{color:var(--red)}
+  .ex-more{margin-top:10px;font-size:13.5px;color:var(--muted)}
+  .ex-more button{padding:6px 10px;font-size:11px;margin-left:8px}
+  .next-action{margin:18px 0 4px;padding:14px 16px;border:1px solid var(--amber);
+    background:rgba(233,161,59,.07);font-size:15px;color:var(--paper)}
+  .next-action:empty{display:none}
+  .next-action button{margin-top:10px}
+  .verdict-note{margin-top:8px;font-size:14.5px;color:var(--paper-dim);max-width:62ch}
+
   /* ---- side column ---- */
   ul.watch{list-style:none;margin:0;padding:0}
   ul.watch li{display:flex;justify-content:space-between;gap:10px;align-items:center;
@@ -210,11 +238,16 @@
       <p class="kicker">Pre-trade clearance · MCP + CLI + web</p>
       <h1>No clearance,<span class="thin">no trade.</span></h1>
     </div>
-    <p class="lede">Autonomous agents swap into long-tail Solana tokens blind — $3K pools,
+    <div>
+    <p class="plain"><b>A safety gate trading agents call before a swap.</b>
+    It does not pick tokens or trade — it checks the trade you already
+    planned and answers <strong>ALLOW, CAUTION, or BLOCK</strong>, with evidence.</p>
+    <p class="lede" style="margin-top:16px">Autonomous agents swap into long-tail Solana tokens blind — $3K pools,
     live mint authorities, prices nowhere near market. Preflight is the check they call
     first: mint, side and size in; <strong>ALLOW, CAUTION or BLOCK</strong> out, with the
     evidence stapled to it. Missing data reads <em>unknown</em>. Unknown never clears.
     <span class="calls">It never trades, signs, or moves funds.</span></p>
+    </div>
   </div>
 
   <div class="deck">
@@ -223,9 +256,28 @@
       <p class="sec-sub">One mint, one side, one intended size. The desk cross-checks
       CoinGecko onchain liquidity, price and security data against live Solana RPC
       state and a Jupiter route quote.
-      No API key? Run the full verdict flow on a <strong>saved live snapshot</strong>
-      (BONK / USDC, captured 2026-12-11 10:12 WIB) — real CoinGecko responses, clearly
-      labeled, not real-time.</p>
+      Or check your own token below with your CoinGecko key.</p>
+
+      <div class="examples" aria-label="Try an example, no API key">
+        <h3>Try an example — no API key</h3>
+        <p>One click each. See all three answers before you bring a key or a token.</p>
+        <div class="ex-grid">
+          <button class="ex-btn ex-allow" id="exAllowBtn">
+            <span class="ex-out">ALLOW →</span>
+            <span class="ex-desc">Healthy token, modest size. Synthetic example with full evidence, labeled synthetic.</span>
+          </button>
+          <button class="ex-btn ex-caution" id="snapBonkBtn">
+            <span class="ex-out">CAUTION →</span>
+            <span class="ex-desc">Real BONK data saved 2026-12-11. Some things could not be verified at capture, so it halts.</span>
+          </button>
+          <button class="ex-btn ex-block" id="demoBtn">
+            <span class="ex-out">BLOCK →</span>
+            <span class="ex-desc">Thin pool, live mint authority, concentrated holders. Labeled demo fixture.</span>
+          </button>
+        </div>
+        <div class="ex-more">Also saved, no key:
+          <button class="ghost" id="snapUsdcBtn">USDC snapshot</button></div>
+      </div>
 
       <div class="plan"><div class="plan-in">
         <label for="mint"><span class="n">A</span> · Solana mint address</label>
@@ -256,9 +308,6 @@
         </div>
         <div class="actions">
           <button class="primary" id="checkBtn">Request clearance →</button>
-          <button class="ghost" id="demoBtn">Demo fixture</button>
-          <button class="ghost" id="snapBonkBtn">Saved BONK snapshot · no key</button>
-          <button class="ghost" id="snapUsdcBtn">Saved USDC snapshot · no key</button>
           <button class="ghost" id="watchAddBtn">+ Watchlist</button>
         </div>
         <div class="spin" id="spin">Tower is checking CoinGecko + Solana RPC</div>
@@ -276,8 +325,11 @@
             <h3 id="verdictText">–</h3>
             <div id="tokenLine"></div>
             <div class="small" id="confidenceLine"></div>
+            <div class="verdict-note" id="verdictNote"></div>
           </div>
         </div>
+
+        <div class="next-action" id="nextAction"></div>
 
         <div class="gauge">
           <div class="gauge-top">
@@ -407,8 +459,14 @@ function assessTrade(m,side,size){
   const add=(name,label,display,threshold,status,category,source,reason)=>
     C.push({name,label,display,threshold,status,category,
             clears_by_resize:category==="size",source,reason:reason||null});
-  const liq=finiteOrNull(m.liquidity_usd);
   const aggregate=finiteOrNull(m.aggregate_liquidity_usd);
+  let rawTop=finiteOrNull(m.top_pool_reserve_usd);
+  if(rawTop==null) rawTop=finiteOrNull(m.liquidity_usd);
+  // Decision liquidity: top pool capped at aggregate total reserve.
+  // Aggregate only lowers the bound; it never adds exit depth.
+  let liq=rawTop;
+  if(liq!=null&&aggregate!=null) liq=Math.min(liq,aggregate);
+  const poolRatio=(rawTop!=null&&aggregate)?rawTop/aggregate:null;
   if(liq==null) add("liquidity","Top pool liquidity (reserve)","unknown",
     "block if <$5.0K or unknown","block","hard_block",
     m.liquidity_usd_source||"CoinGecko token top_pools",
@@ -416,19 +474,26 @@ function assessTrade(m,side,size){
   else{
     const status=liq<5000?"block":liq<50000?"caution":"pass";
     let source=m.liquidity_usd_source||"CoinGecko token top_pools";
-    if(aggregate!=null) source+=" (top pool; aggregate reserve "+fmtUsd(aggregate)+
-      " is context, not exit depth)";
+    if(aggregate!=null&&rawTop!=null) source+=" (decision liquidity = min(top pool "+
+      fmtUsd(rawTop)+", aggregate total reserve "+fmtUsd(aggregate)+"))";
     add("liquidity","Top pool liquidity (reserve)",fmtUsd(liq),
       "block <$5.0K, caution <$50.0K",status,
       status==="block"?"hard_block":status==="caution"?"risk":"context",source,
-      status==="block"?"Top pool liquidity "+fmtUsd(liq)+" is below the $5.0K floor":
-      status==="caution"?"Thin top pool: "+fmtUsd(liq)+" reserve (aggregate reserve across pools is not exit depth)":null);
+      status==="block"?"Decision liquidity "+fmtUsd(liq)+" is below the $5.0K floor":
+      status==="caution"?"Thin decision liquidity: "+fmtUsd(liq)+" (top pool capped at aggregate total reserve)":null);
   }
-  const filtered=m.pools_filtered||0;
-  if(filtered) add("pool_consistency","Pool data consistency",
-    filtered+" pool(s) filtered","context","context","context",
-    "CoinGecko token top_pools",
-    filtered+" top pool(s) excluded as internally inconsistent (reserve exceeds 150% of the token's total reserve); they are not counted as exit depth");
+  if(poolRatio!=null&&poolRatio>1.5){
+    const extreme=poolRatio>10;
+    add("pool_consistency","Pool data consistency",poolRatio.toFixed(2)+"x total reserve",
+      "uncertainty >1.5x, risk >10x",extreme?"caution":"unknown",
+      extreme?"risk":"uncertainty",
+      "CoinGecko token top_pools vs total_reserve_in_usd",
+      "Pool reserve inconsistent with token total reserve: top pool "+fmtUsd(rawTop)+
+      " is "+poolRatio.toFixed(2)+"x the aggregate total reserve "+fmtUsd(aggregate)+
+      "; liquidity capped at aggregate ("+fmtUsd(liq)+"). "+
+      (extreme?"An inconsistency this large is not aggregate lag; the pool data itself is untrustworthy and resizing does not clear this."
+              :"CoinGecko aggregate can lag new pools, so the pool is kept and capped rather than deleted; resizing does not clear this uncertainty."));
+  }
   const price=finiteOrNull(m.price_usd);
   if(price==null) add("price","CoinGecko market price","unknown","block if unknown",
     "block","hard_block","CoinGecko token",
@@ -436,22 +501,22 @@ function assessTrade(m,side,size){
   const slip=estimateSlippage(size,liq);
   if(slip==null) add("slippage","Estimated price impact","unknown",
     "block >10%, caution >2%","unknown","uncertainty",
-    "derived: size vs top-pool reserve (constant-product approx)");
+    "derived: size vs decision liquidity (constant-product approx)");
   else{
     const status=slip>10+EPS?"block":slip>2+EPS?"caution":"pass";
     add("slippage","Estimated price impact",slip.toFixed(2)+"%",
       "block >10%, caution >2%",status,
       status==="block"?"hard_block":status==="caution"?"size":"context",
-      "derived: size vs top-pool reserve (constant-product approx)",
-      status!=="pass"?fmtUsd(size)+" into a "+fmtUsd(liq)+" top pool moves price ~"+slip.toFixed(1)+"% against the agent (model estimate)":null);
+      "derived: size vs decision liquidity (constant-product approx)",
+      status!=="pass"?fmtUsd(size)+" into "+fmtUsd(liq)+" decision liquidity moves price ~"+slip.toFixed(1)+"% against the agent (model estimate)":null);
   }
   if(liq){ const share=100*size/liq;
     const status=share>25+EPS?"block":share>5+EPS?"caution":"pass";
     add("size_share","Trade size / top-pool liquidity",share.toFixed(2)+"%",
       "block >25%, caution >5%",status,
       status==="block"?"hard_block":status==="caution"?"size":"context",
-      "derived: intended size vs top-pool reserve",
-      status!=="pass"?"Trade is "+share.toFixed(1)+"% of the top pool's liquidity":null);
+      "derived: intended size vs decision liquidity",
+      status!=="pass"?"Trade is "+share.toFixed(1)+"% of decision liquidity":null);
   }
   /* Jupiter route quote (official check when supplied) */
   const quote=m.jupiter_quote||null;
@@ -728,6 +793,8 @@ function assessTrade(m,side,size){
     clears_by_resize:verdict==="CAUTION"&&cautionKinds.length===1&&cautionKinds[0]==="size",
     estimated_slippage_pct:slip,max_safe_size_usd:limit,
     model_size_limit_usd:limit,top_pool_liquidity_usd:liq,
+    decision_liquidity_usd:liq,raw_top_pool_reserve_usd:rawTop,
+    pool_reserve_ratio:poolRatio!=null?Math.round(poolRatio*1000)/1000:null,
     aggregate_liquidity_usd:aggregate,jupiter_quote:quoteSummary,
     token_program:m.token_program||null,
     checks:C,reasons:C.filter(c=>c.reason).map(c=>c.reason),
@@ -843,19 +910,18 @@ function parseMetrics(token,info,holders,mintAcct,nowMs,rpcStatus){
   m.volume_24h_usd=attrs.volume_usd?fnum(attrs.volume_usd.h24):null;
   const aggregate=fnum(attrs.total_reserve_in_usd);
   m.aggregate_liquidity_usd=aggregate;
-  const allPoolRows=((token&&token.included)||[]).filter(p=>p.type==="pool");
-  // Pools reserving >150% of the token's total reserve are internally
-  // inconsistent; filter them out, never count them as exit depth.
-  const poolRows=allPoolRows.filter(row=>{
-    const reserve=fnum((row.attributes||{}).reserve_in_usd);
-    return !(aggregate&&reserve!=null&&reserve>1.5*aggregate);
-  });
-  m.pools_filtered=allPoolRows.length-poolRows.length;
-  facts.pools_filtered=m.pools_filtered;
+  const poolRows=((token&&token.included)||[]).filter(p=>p.type==="pool");
+  // Pools are never deleted for reserve inconsistency alone: the
+  // aggregate can lag a new pool, so decision liquidity is capped at
+  // aggregate and assessTrade reports the inconsistency as evidence.
   const pools=poolRows.map(p=>p.attributes||{});
   const reserves=pools.map(p=>fnum(p.reserve_in_usd)).filter(v=>v!=null);
-  // Decision liquidity = TOP POOL reserve; aggregate is context only.
-  m.liquidity_usd=reserves.length?Math.max(...reserves):null;
+  const rawTop=reserves.length?Math.max(...reserves):null;
+  m.top_pool_reserve_usd=rawTop;
+  m.liquidity_usd=(rawTop!=null&&aggregate!=null)?Math.min(rawTop,aggregate):rawTop;
+  m.pool_reserve_ratio=(rawTop!=null&&aggregate)?rawTop/aggregate:null;
+  m.pools_inconsistent=reserves.filter(r=>aggregate&&r>1.5*aggregate).length;
+  facts.pools_inconsistent=m.pools_inconsistent;
   m.liquidity_usd_source="CoinGecko token top_pools reserve_in_usd";
   facts.pool_count=pools.length||null;
   const ages=pools.map(p=>p.pool_created_at?Date.parse(p.pool_created_at):NaN)
@@ -1014,8 +1080,9 @@ async function liveCheck(mint,plan,key,side,size){
   catch(e){ rpcStatus="unavailable";
     notes.push("Solana RPC unavailable; authority flags fall back to CoinGecko info"); }
   const out=parseMetrics(token,info,holders,mintAcct,null,rpcStatus);
-  if(out.metrics.pools_filtered)
-    notes.push(out.metrics.pools_filtered+" inconsistent top pool(s) filtered (reserve >150% of total reserve)");
+  if(out.metrics.pool_reserve_ratio>1.5)
+    notes.push("top pool reserve is "+out.metrics.pool_reserve_ratio.toFixed(2)+
+      "x the aggregate total reserve; decision liquidity capped at aggregate (pool kept, inconsistency in evidence)");
   if(side&&size)
     out.metrics.jupiter_quote=await fetchJupiterEvidence(
       mint,side,size,out.metrics,out.facts);
@@ -1025,7 +1092,7 @@ async function liveCheck(mint,plan,key,side,size){
 
 /* ---------- demo fixture (labeled, illustrative) ---------- */
 const DEMO={
-  metrics:{liquidity_usd:18400,aggregate_liquidity_usd:26100,fdv_usd:920000,
+  metrics:{liquidity_usd:18400,top_pool_reserve_usd:18400,aggregate_liquidity_usd:26100,fdv_usd:920000,
     volume_24h_usd:61000,pool_age_days:3.2,
     price_change_24h_pct:87,mint_authority_active:true,freeze_authority_active:false,
     token_program:"spl-token",permanent_delegate_active:false,transfer_hook_active:false,
@@ -1037,6 +1104,25 @@ const DEMO={
     market_cap_usd:410000,pool_count:2,holder_count:312,top_pool_name:"DEMO / SOL"}
 };
 
+
+/* Synthetic healthy example (labeled): full evidence incl. a synthetic
+   fresh Jupiter quote — the defensible ALLOW path, mirrors
+   consumer_agent.py HEALTHY. Not a real token. */
+const HEALTHY_EXAMPLE={
+  metrics:{liquidity_usd:2000000,top_pool_reserve_usd:2000000,aggregate_liquidity_usd:6500000,
+    fdv_usd:20000000,volume_24h_usd:800000,pool_age_days:180,
+    price_change_24h_pct:4,mint_authority_active:false,freeze_authority_active:false,
+    token_program:"spl-token",permanent_delegate_active:false,transfer_hook_active:false,
+    transfer_fee_bps:0,default_account_frozen:false,mint_close_authority_active:false,
+    non_transferable:false,top10_holder_pct:18,gt_score:88,is_honeypot:false,
+    price_usd:1.00,pool_price_usd:1.005,
+    jupiter_quote:{status:"ok",price_impact_pct:0.04,out_amount_raw:"499800000",
+      swap_usd_value:499.8,route_labels:["SyntheticRoute"],context_slot:null,
+      fetched_at:null,age_seconds:0,slippage_bps:50,sell_route:true,
+      detail:"synthetic quote for labeled example"}},
+  facts:{name:"Healthy Token (synthetic example)",symbol:"HEALTHY",price_usd:1.00,
+    market_cap_usd:20000000,pool_count:4,holder_count:42000,top_pool_name:"HEALTHY / SOL"}
+};
 
 /* ---------- saved live snapshots (no key needed) ----------
    Real CoinGecko responses captured 2026-12-11 10:12 WIB (03:12 UTC),
@@ -1050,6 +1136,7 @@ function runSnapshot(name){
   hideError();
   const snap=SNAPSHOTS[name];
   $("mint").value=snap.mint;
+  if(name==="BONK"){ $("side").value="buy"; $("size").value="500"; }
   setBanner("SAVED LIVE DATA — captured "+SNAPSHOT_CAPTURED_LABEL+
     ", not real-time. Real CoinGecko responses, no API key used.");
   const {metrics,facts}=parseMetrics(snap.token,snap.info,snap.holders,null,
@@ -1063,12 +1150,14 @@ function runSnapshot(name){
 function esc(s){return String(s).replace(/[&<>"']/g,c=>(
   {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
-function render(metrics,facts,notes,dataLabel){
+let lastRender=null;
+function render(metrics,facts,notes,dataLabel,mode){
   const side=$("side").value;
   let size;
   try{ size=validateTradeInputs(side,$("size").value); }
   catch(e){ showError("Intended size must be a finite positive number of USD — no default was substituted."); return null; }
   const r=assessTrade(metrics,side,size);
+  lastRender={metrics,facts,notes,dataLabel,mode:mode||"example"};
   $("result").style.display="block";
   $("scoreNum").textContent=r.verdict;
   $("scoreNum").style.fontSize=r.verdict.length>5?"34px":"44px";
@@ -1089,7 +1178,7 @@ function render(metrics,facts,notes,dataLabel){
       :"")+
     "Estimated slippage "+(r.estimated_slippage_pct==null?"unknown":r.estimated_slippage_pct.toFixed(2)+"%")+
     " · Model size limit "+fmtUsd(r.model_size_limit_usd)+
-    " (top-pool model bound: ≤2% est. impact, ≤5% of 24h volume — not a safety guarantee)"+
+    " (decision-liquidity model bound: ≤2% est. impact, ≤5% of 24h volume — not a safety guarantee)"+
     (r.jupiter_quote
       ?" · Jupiter quote: "+(r.jupiter_quote.status==="ok"
           ?"impact "+r.jupiter_quote.price_impact_pct+"% via "+
@@ -1100,6 +1189,58 @@ function render(metrics,facts,notes,dataLabel){
       :"")+
     (dataLabel?" · "+dataLabel:"")+
     (notes&&notes.length?" · "+notes.join(" · "):"");
+
+  /* plain-language verdict copy: risk found vs cannot verify yet */
+  const kinds=r.caution_kinds||[];
+  const scope="This verdict is for a "+fmtUsd(size)+" "+side+" at this size, "+
+    "with the data shown — a different size or a later check can change it.";
+  let plain="";
+  if(r.verdict==="ALLOW")
+    plain="Nothing required failed at this size. That is not \u201cthis token is safe\u201d — "+
+      "it means this specific trade passed every measured check just now. "+scope;
+  else if(r.verdict==="BLOCK")
+    plain="Risk found: a hard rule fired (see the red checks below), so an agent "+
+      "must cancel this trade. Shrinking the size does not fix a hard block. "+scope;
+  else{
+    const parts=[];
+    if(kinds.includes("size")) parts.push("the order is too big for this pool/route");
+    if(kinds.includes("risk")) parts.push("risk found in the checks below");
+    if(kinds.includes("uncertainty"))
+      parts.push("some required facts cannot be verified yet — unmeasured is never treated as safe");
+    plain="Caution because "+parts.join("; and ")+". "+scope;
+  }
+  $("verdictNote").textContent=plain;
+  /* next action: resize only for caution-by-size, never risk/uncertainty */
+  const na=$("nextAction");
+  if(r.verdict==="CAUTION"&&r.clears_by_resize&&r.model_size_limit_usd&&
+     r.model_size_limit_usd<size){
+    na.innerHTML="";
+    const t=document.createElement("div");
+    t.textContent="This caution is only about size. The model size limit is "+
+      fmtUsd(r.model_size_limit_usd)+" — try that size and the desk re-checks from scratch.";
+    const b=document.createElement("button");
+    b.className="primary"; b.id="resizeBtn";
+    b.textContent="Use model size limit ("+fmtUsd(r.model_size_limit_usd)+") and re-check";
+    b.onclick=()=>{
+      $("size").value=r.model_size_limit_usd.toFixed(2);
+      if(lastRender&&lastRender.mode==="live") $("checkBtn").click();
+      else if(lastRender) render(lastRender.metrics,lastRender.facts,
+        lastRender.notes,lastRender.dataLabel,lastRender.mode);
+    };
+    na.appendChild(t); na.appendChild(b);
+  }else if(r.verdict==="CAUTION"){
+    na.textContent="Next step: halt for human review. "+
+      (kinds.includes("uncertainty")&&!kinds.includes("risk")
+        ?"Nothing here is proven dangerous — it cannot be verified yet, and an "+
+         "autonomous agent should not trade on unverified facts. A human decides, "+
+         "or wait until the missing data is measurable."
+        :"Resizing does not clear this: the problem is the token/route risk, not "+
+         "the amount. A human decides whether to proceed outside the agent policy.");
+  }else if(r.verdict==="BLOCK"){
+    na.textContent="Next step: cancel. There is no override button — that is the point of the gate.";
+  }else{
+    na.textContent="Next step: an agent may proceed at this size after re-fetching a fresh quote. Re-check if anything changes.";
+  }
   /* runway gauge: intended size against the safe-size limit */
   const fill=$("gaugeFill");
   if(r.max_safe_size_usd){
@@ -1226,7 +1367,7 @@ $("checkBtn").onclick=async()=>{
   $("spin").style.display="block";
   try{
     const {metrics,facts,notes}=await liveCheck(mint,plan,key,$("side").value,size);
-    render(metrics,facts,notes,"Data checked "+new Date().toISOString()+" (live)");
+    render(metrics,facts,notes,"Data checked "+new Date().toISOString()+" (live)","live");
   }catch(e){
     if(e.status===401||e.status===403)
       showError("CoinGecko rejected the key (HTTP "+e.status+"). Make sure the plan selector matches your key: demo keys use the Demo option; Analyst/Lite/Pro keys use the Analyst option.");
@@ -1240,7 +1381,16 @@ $("checkBtn").onclick=async()=>{
 $("demoBtn").onclick=()=>{
   hideError(); setBanner(DEMO_BANNER_TEXT);
   $("mint").value="DemoMint1111111111111111111111111111111";
+  $("side").value="buy"; $("size").value="500";
   render(DEMO.metrics,DEMO.facts,[],"Fixture data — no timestamp, not market data");
+};
+$("exAllowBtn").onclick=()=>{
+  hideError();
+  setBanner("SYNTHETIC EXAMPLE — invented healthy token with full evidence, not a real token and not market data.");
+  $("mint").value="Hea1thyMint111111111111111111111111111111";
+  $("side").value="buy"; $("size").value="500";
+  render(HEALTHY_EXAMPLE.metrics,HEALTHY_EXAMPLE.facts,[],
+    "Synthetic example — shows what a defensible ALLOW looks like");
 };
 $("snapBonkBtn").onclick=()=>runSnapshot("BONK");
 $("snapUsdcBtn").onclick=()=>runSnapshot("USDC");

@@ -21,7 +21,7 @@ Policy taxonomy (the contract the consumer agent enforces):
                  create the missing evidence: halt for human approval.
                  Critical unknowns (liquidity, price) are hard blocks.
     context      status=context or pass, category=context (FDV/liquidity
-                 multiple, 24h move when unmeasured, filtered pool data).
+                 multiple, 24h move when unmeasured).
                  Reported for the operator; never blocks ALLOW by itself.
 
 ALLOW therefore means: every required check was measured and passed at
@@ -31,10 +31,18 @@ one (live/MCP/CLI/web flows always do; snapshot mode supplies an explicit
 ALLOW does not mean "safe".
 
 Size model (documented approximation): the model size limit and the
-slippage estimate are based on the TOP POOL's reserve only — the deepest
-single pool CoinGecko reports — never on aggregate reserve across pools,
-which is not exit depth at one price. Quote-side reserve is approximated
-as top_pool_reserve/2 and constant-product impact applied:
+slippage estimate are based on decision liquidity =
+min(top pool reserve, aggregate total reserve) when aggregate is known
+(top pool alone when it is not). Aggregate across pools is not exit
+depth at one price, so it never raises the limit above the top pool;
+it only caps it. CoinGecko's aggregate can lag a new pool's reserve
+(real case 2026-12-11: legit top pool at 172% of aggregate), so pools
+are never deleted for reserve inconsistency alone — instead the cap
+applies and the inconsistency is reported as evidence: >150% of
+aggregate is uncertainty, >10x is risk (data that far off is not mere
+lag; resizing clears neither). Price deviation and pool age still use
+the actual top pool by reserve. Quote-side reserve is approximated
+as decision_liquidity/2 and constant-product impact applied:
     impact = size / (quote_reserve + size)
 The model size limit is the largest size whose estimated impact stays at
 or below 2%, additionally capped at 5% of 24h volume when volume is
@@ -71,6 +79,8 @@ MAX_SAFE_IMPACT_PCT = 2.0
 MAX_SAFE_VOLUME_SHARE = 0.05
 QUOTE_MAX_AGE_SECONDS = 30           # older quote = stale, re-fetch
 CAUTION_TRANSFER_FEE_BPS = 500       # Token-2022 transfer fee >5% = risk
+POOL_INCONSISTENCY_RATIO = 1.5       # top pool >150% of aggregate = uncertainty
+POOL_EXTREME_INCONSISTENCY_RATIO = 10.0  # >10x = risk, not mere aggregate lag
 _EPS = 1e-9
 
 _BASE58_MINT = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
@@ -117,8 +127,8 @@ def fmt_usd(v):
 def estimate_slippage_pct(size_usd, liquidity_usd):
     """Constant-product impact estimate against the top pool.
 
-    Quote reserve ~= top-pool reserve/2. ``liquidity_usd`` here is the
-    top pool's reserve, not aggregate reserve across pools.
+    Quote reserve ~= decision liquidity/2, where decision liquidity is
+    min(top pool reserve, aggregate total reserve) when known.
     """
     if size_usd is None or not liquidity_usd:
         return None
@@ -129,8 +139,9 @@ def estimate_slippage_pct(size_usd, liquidity_usd):
 def max_safe_size_usd(liquidity_usd, volume_24h_usd=None):
     """Model size limit (legacy name kept for API stability).
 
-    Largest size with estimated impact <= MAX_SAFE_IMPACT_PCT against the
-    TOP POOL reserve, capped at MAX_SAFE_VOLUME_SHARE of 24h volume when
+    Largest size with estimated impact <= MAX_SAFE_IMPACT_PCT against
+    decision liquidity (top pool capped at aggregate), capped at
+    MAX_SAFE_VOLUME_SHARE of 24h volume when
     known. A bound from a model, not a safety guarantee.
     """
     if not liquidity_usd:
@@ -324,11 +335,12 @@ def _extension_checks(checks, metrics, side):
 def assess_trade(metrics, side, size_usd):
     """Assess one intended trade.
 
-    metrics keys (None = unknown): liquidity_usd (TOP POOL reserve),
-    aggregate_liquidity_usd (context), fdv_usd, volume_24h_usd,
-    pool_age_days, price_change_24h_pct, mint_authority_active,
-    freeze_authority_active, top10_holder_pct, gt_score, is_honeypot,
-    price_usd, pool_price_usd, pools_filtered, token_program and
+    metrics keys (None = unknown): liquidity_usd (decision liquidity:
+    top pool reserve capped at aggregate), top_pool_reserve_usd (raw
+    top pool reserve), aggregate_liquidity_usd, fdv_usd,
+    volume_24h_usd, pool_age_days, price_change_24h_pct,
+    mint_authority_active, freeze_authority_active, top10_holder_pct,
+    gt_score, is_honeypot, price_usd, pool_price_usd, token_program and
     Token-2022 extension fields (see _extension_checks), and optionally
     jupiter_quote (dict; see agent.fetch_jupiter_evidence). Optional
     '<key>_source' labels. side: 'buy'/'sell'. size_usd: finite, > 0.
@@ -339,8 +351,17 @@ def assess_trade(metrics, side, size_usd):
     def src(key, default):
         return metrics.get(key + "_source") or default
 
-    liq = _finite(metrics.get("liquidity_usd"))
     aggregate = _finite(metrics.get("aggregate_liquidity_usd"))
+    raw_top = _finite(metrics.get("top_pool_reserve_usd"))
+    if raw_top is None:
+        raw_top = _finite(metrics.get("liquidity_usd"))
+    # Decision liquidity: cap the top pool at the aggregate total. The
+    # aggregate only ever lowers the bound; it never adds exit depth.
+    liq = raw_top
+    if liq is not None and aggregate is not None:
+        liq = min(liq, aggregate)
+    pool_ratio = (raw_top / aggregate
+                  if raw_top is not None and aggregate else None)
     checks = []
 
     # --- critical inputs -------------------------------------------------
@@ -357,30 +378,43 @@ def assess_trade(metrics, side, size_usd):
                   else "caution" if liq < CAUTION_LIQUIDITY_USD else "pass")
         category = {"block": "hard_block", "caution": "risk",
                     "pass": "context"}[status]
-        reason = (f"Top pool liquidity {fmt_usd(liq)} is below the "
+        reason = (f"Decision liquidity {fmt_usd(liq)} is below the "
                   f"{fmt_usd(BLOCK_LIQUIDITY_USD)} floor" if status == "block"
-                  else f"Thin top pool: {fmt_usd(liq)} reserve "
-                       "(aggregate reserve across pools is not exit depth)"
+                  else f"Thin decision liquidity: {fmt_usd(liq)} "
+                       "(top pool capped at aggregate total reserve)"
                   if status == "caution" else None)
         source = src("liquidity_usd", "CoinGecko token top_pools")
-        if aggregate is not None:
-            source += (f" (top pool; aggregate reserve {fmt_usd(aggregate)} "
-                       "is context, not exit depth)")
+        if aggregate is not None and raw_top is not None:
+            source += (f" (decision liquidity = min(top pool "
+                       f"{fmt_usd(raw_top)}, aggregate total reserve "
+                       f"{fmt_usd(aggregate)}))")
         checks.append(_check(
             "liquidity", "Top pool liquidity (reserve)", liq, fmt_usd(liq),
             f"block <{fmt_usd(BLOCK_LIQUIDITY_USD)}, "
             f"caution <{fmt_usd(CAUTION_LIQUIDITY_USD)}",
             status, category, source, reason))
 
-    filtered = metrics.get("pools_filtered") or 0
-    if filtered:
+    if pool_ratio is not None and pool_ratio > POOL_INCONSISTENCY_RATIO:
+        extreme = pool_ratio > POOL_EXTREME_INCONSISTENCY_RATIO
         checks.append(_check(
-            "pool_consistency", "Pool data consistency", filtered,
-            f"{filtered} pool(s) filtered", "context",
-            "context", "context", "CoinGecko token top_pools",
-            f"{filtered} top pool(s) excluded as internally inconsistent "
-            "(reserve exceeds 150% of the token's total reserve); "
-            "they are not counted as exit depth"))
+            "pool_consistency", "Pool data consistency",
+            round(pool_ratio, 3), f"{pool_ratio:.2f}x total reserve",
+            f"uncertainty >{POOL_INCONSISTENCY_RATIO:.1f}x, "
+            f"risk >{POOL_EXTREME_INCONSISTENCY_RATIO:.0f}x",
+            "caution" if extreme else "unknown",
+            "risk" if extreme else "uncertainty",
+            "CoinGecko token top_pools vs total_reserve_in_usd",
+            f"Pool reserve inconsistent with token total reserve: top "
+            f"pool {fmt_usd(raw_top)} is {pool_ratio:.2f}x the aggregate "
+            f"total reserve {fmt_usd(aggregate)}; liquidity capped at "
+            f"aggregate ({fmt_usd(liq)}). "
+            + ("An inconsistency this large is not aggregate lag; the "
+               "pool data itself is untrustworthy and resizing does "
+               "not clear this."
+               if extreme else
+               "CoinGecko aggregate can lag new pools, so the pool is "
+               "kept and capped rather than deleted; resizing does "
+               "not clear this uncertainty.")))
 
     price = _finite(metrics.get("price_usd"))
     if price is None:
@@ -396,7 +430,7 @@ def assess_trade(metrics, side, size_usd):
             "slippage", "Estimated price impact", None, "unknown",
             f"block >{BLOCK_SLIPPAGE_PCT:.0f}%, caution >{CAUTION_SLIPPAGE_PCT:.0f}%",
             "unknown", "uncertainty",
-            "derived: size vs top-pool reserve (constant-product approx)"))
+            "derived: size vs decision liquidity (constant-product approx)"))
     else:
         status = ("block" if slip > BLOCK_SLIPPAGE_PCT + _EPS
                   else "caution" if slip > CAUTION_SLIPPAGE_PCT + _EPS
@@ -408,8 +442,8 @@ def assess_trade(metrics, side, size_usd):
             f"{slip:.2f}%",
             f"block >{BLOCK_SLIPPAGE_PCT:.0f}%, caution >{CAUTION_SLIPPAGE_PCT:.0f}%",
             status, category,
-            "derived: size vs top-pool reserve (constant-product approx)",
-            f"{fmt_usd(size_usd)} into a {fmt_usd(liq)} top pool moves "
+            "derived: size vs decision liquidity (constant-product approx)",
+            f"{fmt_usd(size_usd)} into {fmt_usd(liq)} decision liquidity moves "
             f"price ~{slip:.1f}% against the agent (model estimate)"
             if status != "pass" else None))
 
@@ -425,8 +459,8 @@ def assess_trade(metrics, side, size_usd):
             round(share, 3), f"{share:.2f}%",
             f"block >{BLOCK_SIZE_LIQ_PCT:.0f}%, caution >{CAUTION_SIZE_LIQ_PCT:.0f}%",
             status, category,
-            "derived: intended size vs top-pool reserve",
-            f"Trade is {share:.1f}% of the top pool's liquidity"
+            "derived: intended size vs decision liquidity",
+            f"Trade is {share:.1f}% of decision liquidity"
             if status != "pass" else None))
 
     # --- Jupiter route quote (official check when supplied) --------------
@@ -712,11 +746,17 @@ def assess_trade(metrics, side, size_usd):
         "max_safe_size_usd": limit,
         "model_size_limit_usd": limit,
         "size_limit_basis": (
-            "model estimate against the TOP POOL reserve only (aggregate "
-            "reserve across pools is not exit depth): constant-product "
-            "impact <=2% with quote reserve ~= top-pool reserve/2, capped "
+            "model estimate against decision liquidity = min(top pool "
+            "reserve, aggregate total reserve) when aggregate is known "
+            "(aggregate never adds exit depth, it only caps): "
+            "constant-product impact <=2% with quote reserve ~= "
+            "decision liquidity/2, capped "
             "at 5% of 24h volume; not a guarantee of safe execution"),
         "top_pool_liquidity_usd": liq,
+        "decision_liquidity_usd": liq,
+        "raw_top_pool_reserve_usd": raw_top,
+        "pool_reserve_ratio": (round(pool_ratio, 3)
+                               if pool_ratio is not None else None),
         "aggregate_liquidity_usd": aggregate,
         "jupiter_quote": quote_summary,
         "token_program": metrics.get("token_program"),

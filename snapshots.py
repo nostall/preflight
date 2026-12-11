@@ -5,6 +5,9 @@ Analyst key, then trimmed to the fields the parsers consume (holder
 addresses removed; only percentages kept). This is SAVED data: it proves
 the full verdict flow with no API key, but it is NOT real-time and must
 never be presented as current market state. No API key is embedded here.
+Note: the USDC capture's top pools report reserves far above its total
+reserve; parsers cap decision liquidity at the aggregate and report the
+inconsistency as evidence rather than deleting pools.
 """
 
 from datetime import datetime, timezone

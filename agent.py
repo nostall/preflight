@@ -327,11 +327,13 @@ def parse_metrics(token_json, info_json, holders_json, mint_json, now=None,
     The authority source label states exactly which case applies; it
     never claims an RPC failure that did not happen.
 
-    Liquidity: metrics["liquidity_usd"] is the TOP POOL reserve (the
-    decision input). Aggregate reserve is kept separately as context.
-    Pools whose reserve exceeds 150% of the token's total reserve are
-    internally inconsistent and filtered out (counted in
-    metrics["pools_filtered"]); they are never counted as exit depth.
+    Liquidity: metrics["liquidity_usd"] is decision liquidity =
+    min(top pool reserve, aggregate total reserve) when aggregate is
+    known (top pool alone otherwise). Pools are never deleted for
+    reserve inconsistency alone: CoinGecko's aggregate can lag a new
+    pool (real case: legit top pool at 172% of aggregate), so the cap
+    applies and assess_trade reports the inconsistency as evidence.
+    Price deviation / pool age use the actual top pool by reserve.
     """
     now = now or datetime.now(timezone.utc)
     metrics = {}
@@ -353,20 +355,22 @@ def parse_metrics(token_json, info_json, holders_json, mint_json, now=None,
 
     pool_rows = [p for p in (token_json or {}).get("included") or []
                  if p.get("type") == "pool"]
-    kept, filtered = [], 0
-    for row in pool_rows:
-        reserve = _f((row.get("attributes") or {}).get("reserve_in_usd"))
-        if aggregate and reserve is not None and reserve > 1.5 * aggregate:
-            filtered += 1
-            continue
-        kept.append(row)
-    metrics["pools_filtered"] = filtered
-    facts["pools_filtered"] = filtered
-    facts["pool_count"] = len(kept) or None
+    kept = pool_rows
     pools = [p.get("attributes") or {} for p in kept]
     reserves = [_f(p.get("reserve_in_usd")) for p in pools]
     reserves = [r for r in reserves if r is not None]
-    metrics["liquidity_usd"] = max(reserves) if reserves else None
+    raw_top = max(reserves) if reserves else None
+    metrics["top_pool_reserve_usd"] = raw_top
+    metrics["liquidity_usd"] = (min(raw_top, aggregate)
+                                if raw_top is not None and aggregate is not None
+                                else raw_top)
+    metrics["pool_reserve_ratio"] = (raw_top / aggregate
+                                     if raw_top is not None and aggregate
+                                     else None)
+    metrics["pools_inconsistent"] = sum(
+        1 for r in reserves if aggregate and r > 1.5 * aggregate)
+    facts["pools_inconsistent"] = metrics["pools_inconsistent"]
+    facts["pool_count"] = len(kept) or None
     metrics["liquidity_usd_source"] = "CoinGecko token top_pools reserve_in_usd"
 
     ages = []
@@ -515,8 +519,9 @@ def parse_metrics(token_json, info_json, holders_json, mint_json, now=None,
 
 DEMO_FIXTURE = {
     "metrics": {
-        # liquidity_usd is the TOP POOL reserve; aggregate is context.
+        # liquidity_usd is decision liquidity (top pool capped at aggregate).
         "liquidity_usd": 18400,
+        "top_pool_reserve_usd": 18400,
         "aggregate_liquidity_usd": 26100,
         "fdv_usd": 920000,
         "volume_24h_usd": 61000,
@@ -678,7 +683,7 @@ def render_report(mint, metrics, facts, side="buy", size_usd=500, demo=False,
     lines.append(f"VERDICT: {result['verdict']}   "
                  f"Estimated slippage: {slip:.2f}%   " if slip is not None
                  else f"VERDICT: {result['verdict']}   Estimated slippage: unknown   ")
-    lines.append(f"Model size limit (top-pool model: est. <=2% impact, "
+    lines.append(f"Model size limit (decision-liquidity model: est. <=2% impact, "
                  f"<=5% of 24h volume; model bound, not a safety "
                  f"guarantee): {fmt_usd(result['model_size_limit_usd'])}")
     if result["verdict"] == "CAUTION":
@@ -813,9 +818,11 @@ def live_check(cfg, mint, side="buy", size_usd=500, quote=True):
                      "fall back to CoinGecko info where present")
     metrics, facts = parse_metrics(token_json, info_json, holders_json,
                                    mint_json, rpc_status=rpc_status)
-    if metrics.get("pools_filtered"):
-        notes.append(f"{metrics['pools_filtered']} inconsistent top "
-                     "pool(s) filtered (reserve >150% of total reserve)")
+    ratio = metrics.get("pool_reserve_ratio")
+    if ratio and ratio > 1.5:
+        notes.append(f"top pool reserve is {ratio:.2f}x the aggregate "
+                     "total reserve; decision liquidity capped at "
+                     "aggregate (pool kept, inconsistency in evidence)")
     metrics["data_captured_at"] = datetime.now(timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ")
     if quote:

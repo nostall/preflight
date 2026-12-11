@@ -1,25 +1,58 @@
-# Preflight — a pre-trade safety agent for autonomous Solana trading agents
+# Preflight — a pre-trade safety gate for Solana trading agents
 
-Autonomous trading agents move funds on long-tail Solana tokens with no safety
-layer. They read a signal, size a position, and swap — into pools with $3K of
-liquidity, active mint authorities, and prices 8% away from market. Rug
-checkers exist for humans; **Preflight is infrastructure other agents call
-before moving funds.**
+**A safety gate trading agents call before a swap. It does not pick
+tokens or trade.** You give it the trade you already planned — mint,
+side, size in USD — and it answers **ALLOW, CAUTION, or BLOCK**, with
+the evidence stapled to it.
 
-Give Preflight a mint, a side, and an intended trade size. It cross-checks
-CoinGecko onchain liquidity, price, holder and security data against live
-Solana RPC state (authorities **and Token-2022 mint extensions**) and a
-Jupiter route quote, and returns:
+## Try it now — no API key
 
-- **ALLOW / CAUTION / BLOCK** — with explicit, published thresholds
-- **Evidence table** — every figure labeled with its source endpoint
-- **Estimated slippage** for the intended size, from top-pool depth
-- **Model size limit** — the largest size that keeps *estimated* impact
-  ≤2% against the **top pool** (and ≤5% of 24h volume). A
-  model-and-policy bound, not a guarantee that a trade that size is safe
-- **Jupiter route quote** as an official verdict check (impact, route,
-  quote age, slippage tolerance) — route evidence, not an execution
-  guarantee
+**Live demo: https://nostall.github.io/preflight/**
+
+Click one of the three examples at the top — **ALLOW** (synthetic
+healthy token, labeled), **CAUTION** (real BONK data saved
+2026-12-11), **BLOCK** (labeled fixture) — and see all three answers
+in under a minute. No key, no signup. To check your own token, paste
+a mint and your CoinGecko key into the form below the examples.
+
+## The problem
+
+Autonomous trading agents move funds on long-tail Solana tokens with no
+safety layer. They read a signal, size a position, and swap — into
+pools with $3K of liquidity, active mint authorities, and prices 8%
+away from market. Rug checkers exist for humans; **Preflight is
+infrastructure other agents call before moving funds**, over MCP, CLI,
+or this web demo. The same decision engine powers all three, so every
+interface returns identical verdicts for identical inputs.
+
+## One real result
+
+Real user testing, 2026-12-11: three live tokens checked at $500.
+**KRUSTY → BLOCK** ($2.2K liquidity, top-10 holders 83.7% — a dead
+microcap). **BIO → BLOCK** (healthy $186K pool, but top-10 holders
+80.89% and mint authority still active). **NEURABOOK → CAUTION**,
+model size limit **$98.88** — and that one caught a real bug in our
+own pool filter, fixed the same day with a regression test. Most
+pump.fun microcaps will BLOCK or CAUTION; that is the stance, not a
+malfunction. A verdict applies to that size at that time, and ALLOW
+never means "this token is safe".
+
+## What it is / isn't
+
+- **Is:** a read-only clearance check — CoinGecko onchain liquidity,
+  price, holder and security data, cross-checked against live Solana
+  RPC state (authorities **and Token-2022 mint extensions**) and a
+  Jupiter route quote.
+- **Isn't:** a trading bot, a token picker, or financial advice. It
+  never trades, signs, or moves funds. Missing data reads *unknown*,
+  and unknown never clears.
+
+Every verdict carries: the published thresholds that fired, an
+evidence table with each figure's source endpoint, estimated slippage
+for the intended size, a **model size limit** (largest size keeping
+*estimated* impact ≤2% against the top pool and ≤5% of 24h volume — a
+model bound, not a safety guarantee), and the Jupiter quote as an
+official check (route evidence, not an execution guarantee).
 
 **CAUTION is split by kind, and the kind decides the behavior:**
 
@@ -27,25 +60,25 @@ Jupiter route quote, and returns:
 | --- | --- | --- |
 | **ALLOW** | Every required check measured and passed at this size, incl. a fresh Jupiter quote | Proceed (after stale-quote re-fetch + audit journal write) |
 | **CAUTION by size** | Order too big for the pool/route | Resize to the model limit, re-check once; proceed only on ALLOW |
-| **CAUTION by risk** | Active authority, holder concentration, thin pool, extreme move | **Halt for human approval** — resizing does not clear it |
-| **CAUTION by uncertainty** | Required data unmeasured (sellability, route, holders, …) | **Halt for human approval** — missing data is never assumed safe |
+| **CAUTION by risk** | Risk found: active authority, holder concentration, thin pool, extreme move | **Halt for human approval** — resizing does not clear it |
+| **CAUTION by uncertainty** | Cannot verify yet: required data unmeasured (sellability, route, holders, …) | **Halt for human approval** — missing data is never assumed safe |
 | **BLOCK** | Hard rule fired (honeypot, <$5K top pool, freeze on sell, …) | Cancel; no override path |
 
 FDV/liquidity and similar signals are reported as **risk context** and
 never block ALLOW by themselves. If top-pool liquidity or price is
 unknown, the verdict is **BLOCK**: an agent must not move funds on data
-it does not have. Preflight never trades, signs, or moves funds.
+it does not have.
 
 Data powered by [CoinGecko](https://www.coingecko.com) · On-chain data
 powered by [GeckoTerminal](https://www.geckoterminal.com) · Chain state
 via Solana RPC · Route quote via Jupiter.
 
-**No API key?** The web demo, CLI and MCP server can replay **saved live
-CoinGecko snapshots** (BONK / USDC, captured 2026-12-11 10:12 WIB) through
-the full verdict flow. Saved data is labeled as such everywhere and is
-never presented as real-time. And `consumer_agent.py` proves the other
-half of the story: a separate trading agent that obeys the verdict by
-policy in code — including refusing a bypass attempt.
+**No API key?** Besides the web examples above, the CLI and MCP server
+replay **saved live CoinGecko snapshots** (BONK / USDC, captured
+2026-12-11 10:12 WIB) through the full verdict flow — labeled
+everywhere, never presented as real-time. And `consumer_agent.py`
+proves the other half: a separate trading agent that obeys the verdict
+by policy in code, including refusing a bypass attempt.
 
 ![Preflight verdict — demo fixture](docs/screenshot-1.png)
 ![Pre-flight checklist and runway gauge — demo fixture](docs/screenshot-2.png)
@@ -164,7 +197,7 @@ checks, enter mint + side + size, pick your CoinGecko plan, paste your key
 ### Tests
 
 ```sh
-python3 -m unittest discover -v   # 102 tests: engine, policy taxonomy, parsers,
+python3 -m unittest discover -v   # 104 tests: engine, policy taxonomy, parsers,
                                   # Token-2022 extensions, MCP hardening,
                                   # consumer policy, snapshots, journal/watchlist,
                                   # JS/Python parity grid
@@ -237,10 +270,10 @@ all-required-pass is ALLOW.
 
 | Check | BLOCK | CAUTION (kind) | Source |
 | --- | --- | --- | --- |
-| Top-pool liquidity | < $5,000 or unknown | < $50,000 (risk) | CoinGecko top_pools reserve |
+| Decision liquidity (top pool capped at aggregate) | < $5,000 or unknown | < $50,000 (risk) | CoinGecko top_pools reserve |
 | Market price | unknown | — | CoinGecko token |
 | Estimated price impact | > 10% | > 2% (size) | derived vs top pool |
-| Trade size / top-pool liquidity | > 25% | > 5% (size) | derived |
+| Trade size / decision liquidity | > 25% | > 5% (size) | derived |
 | Jupiter quote impact | > 10% | > 2% (size); stale/no-route/failure = uncertainty | Jupiter lite-api |
 | Pool price vs market price | > 5% deviation | > 2% (risk); unknown = uncertainty | CoinGecko token vs top pool |
 | Honeypot flag | flagged | unknown + no sell route = uncertainty; unknown + sell route quoted = context | CoinGecko token info + Jupiter |
@@ -259,6 +292,7 @@ all-required-pass is ALLOW.
 | Price change 24h | — | \|move\| > 50% (risk); unmeasured = context | CoinGecko top pool |
 | GT Score | — | < 50 (risk); unknown = uncertainty | CoinGecko token info |
 | FDV / aggregate liquidity | — | context > 50x (never blocks ALLOW) | CoinGecko token |
+| Pool reserve consistency | — | top pool > 150% of aggregate = uncertainty; > 10x = risk; liquidity capped at aggregate either way | CoinGecko top_pools vs total reserve |
 
 **Why BONK snapshot is CAUTION, not ALLOW:** at capture, CoinGecko's
 honeypot flag was `unknown`, no Jupiter quote was captured, and no RPC
@@ -267,20 +301,28 @@ sellability/route/extensions are unverified (uncertainty → human
 approval). Its
 FDV multiple (125x) is context. With a fresh live Jupiter sell-route
 quote and the same other checks, BONK $500 has a defensible ALLOW path —
-the snapshot alone does not claim it. **Why USDC snapshot is BLOCK:**
-its captured top pools report reserves far above the token's total
-reserve, so they are filtered as inconsistent and top-pool exit depth
-is unverified. Fail-closed on real captured data.
+the snapshot alone does not claim it. **Why USDC snapshot is CAUTION:**
+its captured top pools report reserves ($802M-$5.9B) far above the
+token's total reserve ($287M, up to 20.5x). Pools are not deleted for
+inconsistency alone — decision liquidity is capped at the $287M
+aggregate and the extreme inconsistency is risk evidence — but info,
+holders, RPC and quote were not captured, so the verdict is CAUTION
+by risk/uncertainty, never ALLOW on unverified data.
 
-**Slippage model (approximation, labeled as such):** based on the **top
-pool's** reserve only — aggregate reserve across pools is not exit
-depth at one price. Quote-side reserve ≈ top-pool reserve/2;
-constant-product impact `size / (quote_reserve + size)`. Pools whose
-reserve exceeds 150% of the token's total reserve are filtered as
-internally inconsistent and counted in the evidence.
+**Slippage model (approximation, labeled as such):** based on
+**decision liquidity** = min(top pool reserve, aggregate total
+reserve) when aggregate is known — aggregate across pools is not exit
+depth at one price, so it only caps the bound, never raises it.
+Quote-side reserve ≈ decision liquidity/2; constant-product impact
+`size / (quote_reserve + size)`. A top pool reserving more than 150%
+of the token's total reserve is kept and capped (CoinGecko's
+aggregate can lag a new pool — live case: legit top pool at 172% of
+aggregate) with the inconsistency reported as uncertainty evidence;
+beyond 10x it is risk evidence. Price deviation and pool age use the
+actual top pool by reserve.
 
 **Model size limit:** largest size with estimated impact ≤ 2% against
-the top pool, capped at 5% of 24h volume when known (BONK: $187K top
+decision liquidity, capped at 5% of 24h volume when known (BONK: $187K top
 pool → ~$1.9K limit). The API field/tool keep the legacy name
 `max_safe_size_usd` / `max_safe_size` for stability, with
 `model_size_limit_usd` as the honest alias. Read it as a bound from a
@@ -288,7 +330,7 @@ model, never as "this size is safe".
 
 ## Evaluation
 
-[`docs/evaluation.md`](docs/evaluation.md) — 27 snapshot cases (saved live
+[`docs/evaluation.md`](docs/evaluation.md) — 28 snapshot cases (saved live
 BONK/USDC, labeled fixture, labeled synthetic edge cases incl. caution
 kinds and consumer policy action) with verdicts produced by the engine,
 regenerated by

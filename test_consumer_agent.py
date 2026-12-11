@@ -178,11 +178,14 @@ class TestSnapshots(unittest.TestCase):
         self.assertEqual(metrics["top10_holder_pct_source"],
                          "CoinGecko top_holders (Analyst+)")
 
-    def test_usdc_snapshot_inconsistent_pools_block(self):
+    def test_usdc_snapshot_capped_caution_not_block(self):
         metrics, facts, _ = snapshot_metrics("USDC")
-        self.assertEqual(metrics["pools_filtered"], 3)
+        self.assertEqual(metrics["pools_inconsistent"], 3)
+        self.assertAlmostEqual(metrics["liquidity_usd"], 287476323.35,
+                               places=2)
         result = assess_trade(metrics, "buy", 500)
-        self.assertEqual(result["verdict"], "BLOCK")
+        self.assertEqual(result["verdict"], "CAUTION")
+        self.assertIn("uncertainty", result["caution_kinds"])
         self.assertIn("CoinGecko GT Score", result["unknowns"])
 
     def test_snapshot_has_no_holder_addresses_or_keys(self):

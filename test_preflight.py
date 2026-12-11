@@ -405,9 +405,12 @@ class TestTopPoolLiquidity(unittest.TestCase):
             "buy", 500)
         self.assertAlmostEqual(r["model_size_limit_usd"], 1911.97,
                                places=2)
-        self.assertIn("TOP POOL", r["size_limit_basis"])
+        self.assertIn("min(top pool", r["size_limit_basis"])
 
-    def test_inconsistent_pools_filtered(self):
+    def test_inconsistent_pool_capped_not_filtered(self):
+        # USDC-shaped: fake pool reserve >> aggregate. Pool is kept,
+        # decision liquidity capped at aggregate, extreme inconsistency
+        # (>10x) is risk evidence — not a liquidity BLOCK.
         token = {
             "data": {"attributes": {
                 "name": "USD Coin", "symbol": "USDC",
@@ -425,10 +428,74 @@ class TestTopPoolLiquidity(unittest.TestCase):
         }
         metrics, _ = parse_metrics(token, None, None, None,
                                    rpc_status="not_attempted")
-        self.assertEqual(metrics["pools_filtered"], 1)
-        self.assertIsNone(metrics["liquidity_usd"])
+        self.assertEqual(metrics["pools_inconsistent"], 1)
+        self.assertEqual(metrics["top_pool_reserve_usd"], 5903936474.0)
+        self.assertEqual(metrics["liquidity_usd"], 287476323.0)
         r = preflight.assess_trade(metrics, "buy", 500)
-        self.assertEqual(r["verdict"], "BLOCK")
+        self.assertEqual(r["verdict"], "CAUTION")
+        pc = [c for c in r["checks"] if c["name"] == "pool_consistency"][0]
+        self.assertEqual((pc["status"], pc["category"]), ("caution", "risk"))
+        self.assertIn("liquidity capped at aggregate", pc["reason"])
+
+    def test_neurabook_aggregate_lag_regression(self):
+        # Synthetic replay of live NEURABOOK numbers (2026-12-11):
+        # aggregate $9,690 lags legit top pool $16,639 (172%). Old
+        # filter deleted the top pool -> BLOCK, limit $18.59. Now:
+        # capped at $9,690, CAUTION, limit $98.88.
+        token = {
+            "data": {"attributes": {
+                "name": "NEURABOOK", "symbol": "NEURABOOK",
+                "address": "EqFSGHMqYmgzMzNMJbWsjH3qzXMW2KzhT4HuviAZpump",
+                "price_usd": "0.000059", "fdv_usd": "59000",
+                "total_reserve_in_usd": "9690",
+                "volume_usd": {"h24": "1450000"}}},
+            "included": [
+                {"type": "pool", "attributes": {
+                    "name": "NEURABOOK / SOL", "reserve_in_usd": "16639",
+                    "base_token_price_usd": "0.000059"},
+                 "relationships": {
+                     "base_token": {"data": {"id": "solana_EqFSGHMqYmgzMzNMJbWsjH3qzXMW2KzhT4HuviAZpump"}},
+                     "quote_token": {"data": {"id": "solana_So11111111111111111111111111111111111111112"}}}},
+                {"type": "pool", "attributes": {
+                    "name": "NEURABOOK / SOL", "reserve_in_usd": "1821",
+                    "base_token_price_usd": "0.000059"},
+                 "relationships": {
+                     "base_token": {"data": {"id": "solana_EqFSGHMqYmgzMzNMJbWsjH3qzXMW2KzhT4HuviAZpump"}},
+                     "quote_token": {"data": {"id": "solana_So11111111111111111111111111111111111111112"}}}}],
+        }
+        info = {"data": {"attributes": {
+            "gt_score": 60, "is_honeypot": "unknown",
+            "mint_authority": "no", "freeze_authority": "no",
+            "holders": {"distribution_percentage": {"top_10": "34.7"}}}}}
+        metrics, facts = parse_metrics(token, info, None, None,
+                                       rpc_status="not_attempted")
+        self.assertEqual(metrics["liquidity_usd"], 9690.0)
+        self.assertEqual(facts["top_pool_reserve_usd"], 16639.0)
+        r500 = preflight.assess_trade(metrics, "buy", 500)
+        self.assertEqual(r500["verdict"], "CAUTION")
+        self.assertEqual(r500["caution_kinds"],
+                         ["risk", "size", "uncertainty"])
+        self.assertAlmostEqual(r500["model_size_limit_usd"], 98.88, places=2)
+        pc = [c for c in r500["checks"]
+              if c["name"] == "pool_consistency"][0]
+        self.assertEqual((pc["status"], pc["category"]),
+                         ("unknown", "uncertainty"))
+        self.assertFalse(pc["clears_by_resize"])
+        r50 = preflight.assess_trade(metrics, "buy", 50)
+        self.assertEqual(r50["verdict"], "CAUTION")
+        self.assertNotIn("size", r50["caution_kinds"])
+
+    def test_bio_krusty_still_block(self):
+        # Synthetic replay of live BIO / KRUSTY numbers (2026-12-11).
+        bio = preflight.assess_trade(
+            healthy(liquidity_usd=186_000, fdv_usd=2_560_000,
+                    top10_holder_pct=80.89, mint_authority_active=True),
+            "buy", 500)
+        self.assertEqual(bio["verdict"], "BLOCK")  # top-10 >80% buy
+        krusty = preflight.assess_trade(
+            healthy(liquidity_usd=2_200, top10_holder_pct=83.7),
+            "buy", 500)
+        self.assertEqual(krusty["verdict"], "BLOCK")  # micro pool + top-10
 
 
 class TestMcpHardening(unittest.TestCase):

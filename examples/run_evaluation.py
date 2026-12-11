@@ -59,7 +59,15 @@ def cases():
         ("BONK buy $500", "saved live snapshot", bonk, "buy", 500),
         ("BONK sell $500", "saved live snapshot", bonk, "sell", 500),
         ("BONK buy $50,000 (oversize)", "saved live snapshot", bonk, "buy", 50_000),
-        ("USDC buy $500 (inconsistent pools filtered)", "saved live snapshot", usdc, "buy", 500),
+        ("USDC buy $500 (inconsistent pools capped)", "saved live snapshot", usdc, "buy", 500),
+        ("NEURABOOK-shaped aggregate lag, buy $500 (top pool 172% of "
+         "aggregate, capped)", "synthetic replay of live numbers",
+         synthetic(liquidity_usd=9_690, top_pool_reserve_usd=16_639,
+                   aggregate_liquidity_usd=9_690, fdv_usd=59_000,
+                   volume_24h_usd=1_450_000, top10_holder_pct=34.7,
+                   is_honeypot=None,
+                   jupiter_quote=dict(QUOTE_OK, sell_route=False)),
+         "buy", 500),
         ("Demo fixture buy $500", "labeled fixture",
          dict(DEMO_FIXTURE["metrics"]), "buy", 500),
         ("Liquid token, small trade, full evidence + quote", "synthetic", synthetic(), "buy", 500),
@@ -134,7 +142,7 @@ def render():
         "product.",
         "",
         "| Case | Source | Verdict | Caution kind | Consumer policy | "
-        "Est. slippage | Model size limit (top-pool) | Non-pass checks |",
+        "Est. slippage | Model size limit (decision liquidity) | Non-pass checks |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for label, source, metrics, side, size in cases():
@@ -172,11 +180,16 @@ def render():
         "no longer blocks ALLOW by itself; with a fresh live Jupiter "
         "sell-route quote and the same other checks, BONK at $500 has "
         "a defensible ALLOW path. The snapshot alone does not claim it.",
-        "- The USDC snapshot is BLOCK: its captured top pools report "
+        "- The USDC snapshot is CAUTION: its captured top pools report "
         "reserves ($802M-$5.9B) far above the token total reserve "
-        "($287M), so they are filtered as internally inconsistent and "
-        "top-pool exit depth is unverified. Fail-closed on real "
-        "captured data, rather than a fabricated huge liquidity number.",
+        "($287M, up to 20.5x). Pools are kept, decision liquidity is "
+        "capped at the $287M aggregate, and the extreme inconsistency "
+        "is risk evidence; missing info/holders/RPC/quote at capture "
+        "add uncertainty. Never ALLOW on unverified data, and never a "
+        "fabricated huge liquidity number either. The NEURABOOK-shaped "
+        "case is the calibration counterpart: a legit top pool at 172% "
+        "of a lagging aggregate is capped and cautioned, not deleted "
+        "into a false BLOCK.",
         "- Token-2022 mint extensions are inspected from the same RPC "
         "payload (permanent delegate, transfer hook, transfer fee, "
         "default account state, mint close authority, "
@@ -189,7 +202,8 @@ def render():
         "or uncertainty (unmeasured sellability/route/data): halt for "
         "human approval — resizing does not clear it.",
         "- The model size limit is a constant-product estimate against "
-        "the TOP POOL reserve only (BONK: $187K top pool -> ~$1.9K "
+        "decision liquidity = min(top pool, aggregate) (BONK: $187K "
+        "top pool -> ~$1.9K "
         "limit, not the $13.3K an aggregate-reserve model claimed). "
         "Concentrated liquidity, routing, fees and MEV can make real "
         "impact larger; the Jupiter quote is now an official verdict "

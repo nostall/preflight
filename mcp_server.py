@@ -11,12 +11,13 @@ Notifications are never answered. Responses are always valid JSON
 Tools:
     preflight_check(mint, side, size_usd, demo=false, snapshot?)
         ALLOW / CAUTION / BLOCK verdict with evidence, caution kinds,
-        model size limit (top-pool model) and Jupiter quote check.
+        model size limit (decision-liquidity model) and Jupiter quote check.
         CAUTION-by-size may resize+re-check; CAUTION-by-risk/uncertainty
         must halt for human approval. Appends to the decision journal
         (fail-soft: journal_status reports written/disabled/failed).
     max_safe_size(mint, demo=false, snapshot?)
-        Model size limit (legacy tool name) from the top pool reserve.
+        Model size limit (legacy tool name) from decision liquidity
+        (top pool reserve capped at aggregate total reserve).
     watchlist_status(demo=false)
         Watched mints and their current exit-liquidity verdicts.
 
@@ -67,6 +68,9 @@ _VERDICT_SCHEMA = {
         "model_size_limit_usd": {"type": ["number", "null"]},
         "max_safe_size_usd": {"type": ["number", "null"]},
         "top_pool_liquidity_usd": {"type": ["number", "null"]},
+        "decision_liquidity_usd": {"type": ["number", "null"]},
+        "raw_top_pool_reserve_usd": {"type": ["number", "null"]},
+        "pool_reserve_ratio": {"type": ["number", "null"]},
         "aggregate_liquidity_usd": {"type": ["number", "null"]},
         "jupiter_quote": {"type": ["object", "null"]},
         "journal_status": {"type": "object"},
@@ -87,7 +91,7 @@ TOOLS = [
             "Given a mint, side (buy/sell) and intended size in USD, returns "
             "ALLOW / CAUTION / BLOCK with per-check evidence (value, explicit "
             "threshold, category, source), caution_kinds, the model size "
-            "limit (top-pool model, not a safety guarantee) and a Jupiter "
+            "limit (decision-liquidity model, not a safety guarantee) and a Jupiter "
             "route quote check. Call BEFORE moving funds. Policy: BLOCK = "
             "refuse; CAUTION by size only = resize to the model limit and "
             "re-check; CAUTION by risk/uncertainty = halt for human "
@@ -123,8 +127,9 @@ TOOLS = [
         "description": (
             "Model size limit in USD for a Solana mint (legacy tool name "
             "max_safe_size): largest size with estimated price impact "
-            "<=2% under a constant-product model against the TOP POOL "
-            "reserve (aggregate reserve is not exit depth), capped at 5% "
+            "<=2% under a constant-product model against decision "
+            "liquidity = min(top pool reserve, aggregate total reserve) "
+            "(aggregate only caps, never adds exit depth), capped at 5% "
             "of 24h volume. A model bound, not a guarantee of safe "
             "execution. Use to size positions before preflight_check."),
         "inputSchema": {
@@ -284,11 +289,13 @@ def tool_max_safe_size(cfg, args):
         "max_safe_size_usd": limit,
         "model_size_limit_usd": limit,
         "rule": "model size limit: largest size with estimated impact "
-                "<=2% (constant-product approx against the TOP POOL "
-                "reserve, quote reserve ~= top-pool reserve/2), capped "
-                "at 5% of 24h volume; aggregate reserve is not exit "
-                "depth; not a safety guarantee",
-        "source": "CoinGecko token top_pools reserve_in_usd (top pool)",
+                "<=2% (constant-product approx against decision "
+                "liquidity = min(top pool, aggregate), quote reserve "
+                "~= decision liquidity/2), capped at 5% of 24h volume; "
+                "not a safety guarantee",
+        "source": "CoinGecko token top_pools reserve_in_usd (top pool, capped at aggregate)",
+        "raw_top_pool_reserve_usd": metrics.get("top_pool_reserve_usd"),
+        "pool_reserve_ratio": metrics.get("pool_reserve_ratio"),
         "attribution": ATTRIBUTION,
     }
 
