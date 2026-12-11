@@ -1,0 +1,319 @@
+"""Unit tests for Preflight decision engine + MCP shape. Stdlib only.
+
+Run: python3 -m unittest test_preflight -v
+"""
+
+import unittest
+from datetime import datetime, timezone
+
+import preflight
+from agent import DEMO_FIXTURE, parse_metrics, diff_snapshots
+import mcp_server
+
+
+def healthy(**overrides):
+    m = {
+        "liquidity_usd": 2_000_000, "fdv_usd": 20_000_000,
+        "volume_24h_usd": 800_000, "pool_age_days": 180,
+        "price_change_24h_pct": 4.0, "mint_authority_active": False,
+        "freeze_authority_active": False, "top10_holder_pct": 18.0,
+        "gt_score": 88, "is_honeypot": False,
+        "price_usd": 1.00, "pool_price_usd": 1.005,
+    }
+    m.update(overrides)
+    return m
+
+
+class TestSlippageMath(unittest.TestCase):
+    def test_zero_size_zero_impact(self):
+        self.assertEqual(preflight.estimate_slippage_pct(0, 100_000), 0.0)
+
+    def test_impact_formula(self):
+        # quote reserve = 50k; 500/(50500) = 0.990%
+        self.assertAlmostEqual(
+            preflight.estimate_slippage_pct(500, 100_000), 0.990, places=3)
+
+    def test_impact_grows_with_size(self):
+        small = preflight.estimate_slippage_pct(100, 100_000)
+        big = preflight.estimate_slippage_pct(10_000, 100_000)
+        self.assertLess(small, big)
+        self.assertAlmostEqual(big, 16.667, places=3)
+
+    def test_unknown_liquidity(self):
+        self.assertIsNone(preflight.estimate_slippage_pct(500, None))
+        self.assertIsNone(preflight.estimate_slippage_pct(500, 0))
+
+
+class TestMaxSafeSize(unittest.TestCase):
+    def test_impact_bound(self):
+        # liquidity 100k -> quote 50k -> 2% impact size = 0.02/0.98*50k
+        self.assertAlmostEqual(
+            preflight.max_safe_size_usd(100_000), 1020.41, places=2)
+
+    def test_volume_cap_binds(self):
+        # 5% of 10k volume = 500 < impact bound
+        self.assertEqual(preflight.max_safe_size_usd(100_000, 10_000), 500.0)
+
+    def test_max_safe_actually_yields_2pct(self):
+        size = preflight.max_safe_size_usd(18400, 61000)
+        self.assertAlmostEqual(
+            preflight.estimate_slippage_pct(size, 18400), 2.0, places=2)
+
+    def test_unknown(self):
+        self.assertIsNone(preflight.max_safe_size_usd(None))
+        self.assertIsNone(preflight.max_safe_size_usd(0))
+
+
+class TestVerdicts(unittest.TestCase):
+    def test_healthy_small_trade_allows(self):
+        r = preflight.assess_trade(healthy(), "buy", 500)
+        self.assertEqual(r["verdict"], "ALLOW")
+        self.assertEqual(r["reasons"], [])
+        self.assertEqual(r["unknowns"], [])
+
+    def test_huge_trade_into_thin_pool_blocks(self):
+        r = preflight.assess_trade(healthy(liquidity_usd=20_000), "buy", 10_000)
+        self.assertEqual(r["verdict"], "BLOCK")
+
+    def test_tiny_liquidity_blocks_any_size(self):
+        r = preflight.assess_trade(healthy(liquidity_usd=3_000), "buy", 10)
+        self.assertEqual(r["verdict"], "BLOCK")
+
+    def test_thin_but_tradeable_is_caution(self):
+        r = preflight.assess_trade(healthy(liquidity_usd=30_000), "buy", 100)
+        self.assertEqual(r["verdict"], "CAUTION")
+
+    def test_honeypot_blocks(self):
+        r = preflight.assess_trade(healthy(is_honeypot=True), "buy", 100)
+        self.assertEqual(r["verdict"], "BLOCK")
+
+    def test_freeze_blocks_sell_cautions_buy(self):
+        m = healthy(freeze_authority_active=True)
+        self.assertEqual(preflight.assess_trade(m, "sell", 100)["verdict"], "BLOCK")
+        self.assertEqual(preflight.assess_trade(m, "buy", 100)["verdict"], "CAUTION")
+
+    def test_mint_active_cautions(self):
+        r = preflight.assess_trade(healthy(mint_authority_active=True), "buy", 100)
+        self.assertEqual(r["verdict"], "CAUTION")
+
+    def test_holder_concentration_blocks_buy(self):
+        r = preflight.assess_trade(healthy(top10_holder_pct=85), "buy", 100)
+        self.assertEqual(r["verdict"], "BLOCK")
+        r2 = preflight.assess_trade(healthy(top10_holder_pct=85), "sell", 100)
+        self.assertEqual(r2["verdict"], "CAUTION")
+
+    def test_new_pool_blocks(self):
+        r = preflight.assess_trade(healthy(pool_age_days=0.01), "buy", 100)
+        self.assertEqual(r["verdict"], "BLOCK")
+
+    def test_price_deviation_blocks(self):
+        r = preflight.assess_trade(healthy(pool_price_usd=1.08), "buy", 100)
+        self.assertEqual(r["verdict"], "BLOCK")
+
+    def test_demo_fixture_blocks_at_500(self):
+        r = preflight.assess_trade(DEMO_FIXTURE["metrics"], "buy", 500)
+        self.assertEqual(r["verdict"], "BLOCK")
+        self.assertAlmostEqual(r["max_safe_size_usd"], 187.76, places=2)
+
+
+class TestMissingData(unittest.TestCase):
+    def test_unknown_liquidity_blocks(self):
+        r = preflight.assess_trade(healthy(liquidity_usd=None), "buy", 100)
+        self.assertEqual(r["verdict"], "BLOCK")
+
+    def test_unknown_price_blocks(self):
+        r = preflight.assess_trade(healthy(price_usd=None), "buy", 100)
+        self.assertEqual(r["verdict"], "BLOCK")
+
+    def test_unknown_context_is_caution_not_allow(self):
+        r = preflight.assess_trade(healthy(gt_score=None, top10_holder_pct=None),
+                                   "buy", 100)
+        self.assertEqual(r["verdict"], "CAUTION")
+        self.assertIn("CoinGecko GT Score", r["unknowns"])
+
+    def test_everything_unknown_blocks(self):
+        r = preflight.assess_trade({}, "buy", 100)
+        self.assertEqual(r["verdict"], "BLOCK")
+        self.assertIsNone(r["max_safe_size_usd"])
+
+    def test_invalid_inputs_raise(self):
+        with self.assertRaises(ValueError):
+            preflight.assess_trade(healthy(), "hold", 100)
+        with self.assertRaises(ValueError):
+            preflight.assess_trade(healthy(), "buy", 0)
+
+
+class TestParsing(unittest.TestCase):
+    def test_parse_payloads(self):
+        now = datetime(2026, 12, 11, tzinfo=timezone.utc)
+        token = {
+            "data": {"attributes": {
+                "name": "Example", "symbol": "EX", "price_usd": "0.5",
+                "fdv_usd": "5000000", "market_cap_usd": "2000000",
+                "total_reserve_in_usd": "250000",
+                "volume_usd": {"h24": "80000"}}},
+            "included": [{"type": "pool", "attributes": {
+                "name": "EX / SOL", "reserve_in_usd": "250000",
+                "base_token_price_usd": "0.51",
+                "pool_created_at": "2026-11-11T00:00:00Z",
+                "price_change_percentage": {"h24": "12.5"}}}],
+        }
+        info = {"data": {"attributes": {
+            "gt_score": 64, "is_honeypot": False,
+            "holders": {"count": 1200,
+                        "distribution_percentage": {"top_10": "33.3"}}}}}
+        mint = {"value": {"data": {"parsed": {"info": {
+            "mintAuthority": None, "freezeAuthority": "SomeKey111",
+            "decimals": 6, "supply": "1000000000"}}}}}
+        metrics, facts = parse_metrics(token, info, None, mint, now=now)
+        self.assertEqual(metrics["liquidity_usd"], 250000)
+        self.assertEqual(metrics["price_usd"], 0.5)
+        self.assertEqual(metrics["pool_price_usd"], 0.51)
+        self.assertFalse(metrics["mint_authority_active"])
+        self.assertTrue(metrics["freeze_authority_active"])
+        self.assertEqual(facts["holder_count"], 1200)
+
+    def test_parse_empty_all_unknown(self):
+        metrics, _ = parse_metrics(None, None, None, None)
+        r = preflight.assess_trade(metrics, "buy", 100)
+        self.assertEqual(r["verdict"], "BLOCK")
+
+    def test_parse_live_top_holders_shape(self):
+        # Live Analyst shape: data is a dict, rows under
+        # data.attributes.holders with flat string percentages.
+        info = {"data": {"attributes": {
+            "holders": {"count": 100,
+                        "distribution_percentage": {"top_10": "40.4103"}}}}}
+        holders = {"data": {"id": "solana_X", "type": "top_holder",
+                            "attributes": {
+                                "last_updated_at": "2026-12-11T03:03:25.049Z",
+                                "holders": [
+                                    {"rank": 1, "address": "A", "label": None,
+                                     "amount": "10", "percentage": "10.6207",
+                                     "value": "100"},
+                                    {"rank": 2, "address": "B", "label": "Wallet 3",
+                                     "amount": "9", "percentage": "9.4858",
+                                     "value": "90"}]}}}
+        metrics, _ = parse_metrics(None, info, holders, None)
+        self.assertAlmostEqual(metrics["top10_holder_pct"], 20.1065)
+        self.assertEqual(metrics["top10_holder_pct_source"],
+                         "CoinGecko top_holders (Analyst+)")
+
+    def test_parse_old_top_holders_shape_still_works(self):
+        holders = {"data": [
+            {"attributes": {"percentage": "12.5"}},
+            {"attributes": {"percent": 7.5}}]}
+        metrics, _ = parse_metrics(None, None, holders, None)
+        self.assertEqual(metrics["top10_holder_pct"], 20.0)
+
+    def test_parse_authority_yes_no_strings_fallback(self):
+        # Live info flags are "yes"/"no" strings; honeypot may be "unknown".
+        info = {"data": {"attributes": {
+            "is_honeypot": "unknown", "mint_authority": "no",
+            "freeze_authority": "yes", "gt_score": 58.879701298701306}}}
+        metrics, _ = parse_metrics(None, info, None, None)
+        self.assertFalse(metrics["mint_authority_active"])
+        self.assertTrue(metrics["freeze_authority_active"])
+        self.assertEqual(metrics["mint_authority_active_source"],
+                         "CoinGecko token info (RPC unavailable)")
+        self.assertIsNone(metrics["is_honeypot"])
+        self.assertAlmostEqual(metrics["gt_score"], 58.8797, places=3)
+
+    def test_parse_quote_token_pool_orientation(self):
+        # Token is the pool's quote token (USDC-style): pool price must come
+        # from quote_token_price_usd, not the base token's price.
+        token = {
+            "data": {"attributes": {
+                "name": "USD Coin", "symbol": "USDC",
+                "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                "price_usd": "1.0015", "total_reserve_in_usd": "1000000",
+                "volume_usd": {"h24": "500000"}}},
+            "included": [{"type": "pool", "attributes": {
+                "name": "MONERO / USDC", "reserve_in_usd": "800000",
+                "base_token_price_usd": "297.34",
+                "quote_token_price_usd": "1.0015",
+                "price_change_percentage": {"h24": "5.0"}},
+                "relationships": {
+                    "base_token": {"data": {"id": "solana_FsxctzyfiFoHLjGkmew1is5grrBexeY5NHMnSFbL78UV"}},
+                    "quote_token": {"data": {"id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"}}}}],
+        }
+        metrics, _ = parse_metrics(token, None, None, None)
+        self.assertEqual(metrics["pool_price_usd"], 1.0015)
+        self.assertIsNone(metrics["price_change_24h_pct"])
+
+    def test_parse_authority_unrecognized_stays_unknown(self):
+        info = {"data": {"attributes": {
+            "mint_authority": "unknown", "freeze_authority": None}}}
+        metrics, _ = parse_metrics(None, info, None, None)
+        self.assertIsNone(metrics["mint_authority_active"])
+        self.assertIsNone(metrics["freeze_authority_active"])
+
+
+class TestMonitorDiff(unittest.TestCase):
+    def base(self, **kw):
+        snap = {"verdict": "ALLOW", "liquidity_usd": 100_000,
+                "max_safe_size_usd": 1000, "mint_authority_active": False,
+                "freeze_authority_active": False, "symbol": "EX"}
+        snap.update(kw)
+        return snap
+
+    def test_stable_no_alert(self):
+        self.assertEqual(diff_snapshots("M", self.base(), self.base()), [])
+
+    def test_verdict_change_alerts(self):
+        alerts = diff_snapshots("M", self.base(), self.base(verdict="BLOCK"))
+        self.assertTrue(any("ALLOW -> BLOCK" in a for a in alerts))
+
+    def test_liquidity_drain_alerts(self):
+        alerts = diff_snapshots("M", self.base(),
+                                self.base(liquidity_usd=40_000))
+        self.assertTrue(any("exit liquidity dropped" in a for a in alerts))
+
+
+class TestMcpShape(unittest.TestCase):
+    CFG = {"api_key": "", "plan": "demo",
+           "rpc_url": "https://api.mainnet-beta.solana.com",
+           "telegram_token": "", "telegram_chat": ""}
+
+    def test_initialize_echoes_supported_version(self):
+        resp = mcp_server.handle(self.CFG, {
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                       "clientInfo": {"name": "t", "version": "1"}}})
+        self.assertEqual(resp["result"]["protocolVersion"], "2025-06-18")
+        self.assertEqual(resp["result"]["serverInfo"]["name"], "preflight")
+
+    def test_notification_gets_no_response(self):
+        self.assertIsNone(mcp_server.handle(self.CFG, {
+            "jsonrpc": "2.0", "method": "notifications/initialized"}))
+
+    def test_tools_list_shape(self):
+        resp = mcp_server.handle(self.CFG, {
+            "jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        tools = resp["result"]["tools"]
+        self.assertEqual([t["name"] for t in tools],
+                         ["preflight_check", "max_safe_size", "watchlist_status"])
+        for tool in tools:
+            self.assertEqual(tool["inputSchema"]["type"], "object")
+            self.assertTrue(tool["description"])
+
+    def test_tools_call_demo(self):
+        resp = mcp_server.handle(self.CFG, {
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": {"name": "preflight_check", "arguments": {
+                "mint": "DemoMint111", "side": "buy", "size_usd": 500,
+                "demo": True}}})
+        result = resp["result"]
+        self.assertFalse(result["isError"])
+        self.assertEqual(result["structuredContent"]["verdict"], "BLOCK")
+        self.assertTrue(result["structuredContent"]["demo_data"])
+
+    def test_unknown_tool_errors(self):
+        resp = mcp_server.handle(self.CFG, {
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": {"name": "nope", "arguments": {}}})
+        self.assertIn("error", resp)
+
+
+if __name__ == "__main__":
+    unittest.main()
