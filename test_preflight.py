@@ -11,14 +11,26 @@ from agent import DEMO_FIXTURE, parse_metrics, diff_snapshots
 import mcp_server
 
 
+QUOTE_OK = {"status": "ok", "price_impact_pct": 0.04,
+            "out_amount_raw": "499800000", "swap_usd_value": 499.8,
+            "route_labels": ["SyntheticRoute"], "age_seconds": 0.0,
+            "slippage_bps": 50, "sell_route": True}
+
+
 def healthy(**overrides):
     m = {
-        "liquidity_usd": 2_000_000, "fdv_usd": 20_000_000,
+        "liquidity_usd": 2_000_000, "aggregate_liquidity_usd": 6_500_000,
+        "fdv_usd": 20_000_000,
         "volume_24h_usd": 800_000, "pool_age_days": 180,
         "price_change_24h_pct": 4.0, "mint_authority_active": False,
         "freeze_authority_active": False, "top10_holder_pct": 18.0,
+        "token_program": "spl-token", "permanent_delegate_active": False,
+        "transfer_hook_active": False, "transfer_fee_bps": 0.0,
+        "default_account_frozen": False,
+        "mint_close_authority_active": False, "non_transferable": False,
         "gt_score": 88, "is_honeypot": False,
         "price_usd": 1.00, "pool_price_usd": 1.005,
+        "jupiter_quote": dict(QUOTE_OK),
     }
     m.update(overrides)
     return m
@@ -79,9 +91,11 @@ class TestVerdicts(unittest.TestCase):
         r = preflight.assess_trade(healthy(liquidity_usd=3_000), "buy", 10)
         self.assertEqual(r["verdict"], "BLOCK")
 
-    def test_thin_but_tradeable_is_caution(self):
+    def test_thin_but_tradeable_is_caution_by_risk(self):
         r = preflight.assess_trade(healthy(liquidity_usd=30_000), "buy", 100)
         self.assertEqual(r["verdict"], "CAUTION")
+        self.assertEqual(r["caution_kinds"], ["risk"])
+        self.assertFalse(r["clears_by_resize"])
 
     def test_honeypot_blocks(self):
         r = preflight.assess_trade(healthy(is_honeypot=True), "buy", 100)
@@ -92,9 +106,13 @@ class TestVerdicts(unittest.TestCase):
         self.assertEqual(preflight.assess_trade(m, "sell", 100)["verdict"], "BLOCK")
         self.assertEqual(preflight.assess_trade(m, "buy", 100)["verdict"], "CAUTION")
 
-    def test_mint_active_cautions(self):
+    def test_mint_active_cautions_by_risk_on_buy_context_on_sell(self):
         r = preflight.assess_trade(healthy(mint_authority_active=True), "buy", 100)
         self.assertEqual(r["verdict"], "CAUTION")
+        self.assertEqual(r["caution_kinds"], ["risk"])
+        r2 = preflight.assess_trade(healthy(mint_authority_active=True),
+                                    "sell", 100)
+        self.assertEqual(r2["verdict"], "ALLOW")  # context, not a blocker
 
     def test_holder_concentration_blocks_buy(self):
         r = preflight.assess_trade(healthy(top10_holder_pct=85), "buy", 100)
@@ -137,10 +155,12 @@ class TestMissingData(unittest.TestCase):
         self.assertIsNone(r["max_safe_size_usd"])
 
     def test_invalid_inputs_raise(self):
-        with self.assertRaises(ValueError):
-            preflight.assess_trade(healthy(), "hold", 100)
-        with self.assertRaises(ValueError):
-            preflight.assess_trade(healthy(), "buy", 0)
+        for side, size in [("hold", 100), ("BUY", 100), ("buy", 0),
+                           ("buy", -5), ("buy", float("nan")),
+                           ("buy", float("inf")), ("buy", None),
+                           ("buy", True), ("buy", "abc")]:
+            with self.assertRaises(ValueError, msg=f"{side} {size}"):
+                preflight.assess_trade(healthy(), side, size)
 
 
 class TestParsing(unittest.TestCase):
@@ -211,11 +231,17 @@ class TestParsing(unittest.TestCase):
         info = {"data": {"attributes": {
             "is_honeypot": "unknown", "mint_authority": "no",
             "freeze_authority": "yes", "gt_score": 58.879701298701306}}}
-        metrics, _ = parse_metrics(None, info, None, None)
+        metrics, _ = parse_metrics(None, info, None, None,
+                                   rpc_status="unavailable")
         self.assertFalse(metrics["mint_authority_active"])
         self.assertTrue(metrics["freeze_authority_active"])
         self.assertEqual(metrics["mint_authority_active_source"],
                          "CoinGecko token info (RPC unavailable)")
+        # Snapshot provenance must not invent an RPC failure.
+        metrics2, _ = parse_metrics(None, info, None, None,
+                                    rpc_status="not_attempted")
+        self.assertIn("RPC not captured",
+                      metrics2["mint_authority_active_source"])
         self.assertIsNone(metrics["is_honeypot"])
         self.assertAlmostEqual(metrics["gt_score"], 58.8797, places=3)
 
@@ -301,7 +327,7 @@ class TestMcpShape(unittest.TestCase):
         resp = mcp_server.handle(self.CFG, {
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",
             "params": {"name": "preflight_check", "arguments": {
-                "mint": "DemoMint111", "side": "buy", "size_usd": 500,
+                "mint": "DemoMint1111111111111111111111111111111", "side": "buy", "size_usd": 500,
                 "demo": True}}})
         result = resp["result"]
         self.assertFalse(result["isError"])
@@ -313,6 +339,164 @@ class TestMcpShape(unittest.TestCase):
             "jsonrpc": "2.0", "id": 4, "method": "tools/call",
             "params": {"name": "nope", "arguments": {}}})
         self.assertIn("error", resp)
+
+
+class TestPolicyTaxonomy(unittest.TestCase):
+    def test_fdv_multiple_is_context_not_allow_blocker(self):
+        r = preflight.assess_trade(
+            healthy(fdv_usd=900_000_000), "buy", 500)  # 138x aggregate
+        self.assertEqual(r["verdict"], "ALLOW")
+        fdv = [c for c in r["checks"] if c["name"] == "fdv_multiple"][0]
+        self.assertEqual(fdv["status"], "context")
+
+    def test_honeypot_unknown_needs_sell_route_evidence(self):
+        r = preflight.assess_trade(
+            healthy(is_honeypot=None,
+                    jupiter_quote=dict(QUOTE_OK, sell_route=False)),
+            "buy", 500)
+        self.assertEqual(r["verdict"], "CAUTION")
+        self.assertEqual(r["caution_kinds"], ["uncertainty"])
+        r2 = preflight.assess_trade(healthy(is_honeypot=None), "buy", 500)
+        self.assertEqual(r2["verdict"], "ALLOW")  # sell route quoted
+
+    def test_caution_by_size_clears_by_resize_flag(self):
+        r = preflight.assess_trade(
+            healthy(jupiter_quote=dict(QUOTE_OK, price_impact_pct=4.8)),
+            "buy", 100_000)
+        self.assertEqual(r["verdict"], "CAUTION")
+        self.assertEqual(r["caution_kinds"], ["size"])
+        self.assertTrue(r["clears_by_resize"])
+
+    def test_quote_stale_and_no_route_are_uncertainty(self):
+        for quote in (dict(QUOTE_OK, age_seconds=45),
+                      {"status": "no_route", "sell_route": False},
+                      {"status": "error", "detail": "down",
+                       "sell_route": False},
+                      {"status": "unavailable_at_capture",
+                       "sell_route": False}):
+            r = preflight.assess_trade(healthy(jupiter_quote=quote),
+                                       "buy", 500)
+            self.assertEqual(r["verdict"], "CAUTION", quote)
+            self.assertEqual(r["caution_kinds"], ["uncertainty"], quote)
+
+    def test_quote_impact_blocks(self):
+        r = preflight.assess_trade(
+            healthy(jupiter_quote=dict(QUOTE_OK, price_impact_pct=12.0)),
+            "buy", 500)
+        self.assertEqual(r["verdict"], "BLOCK")
+
+    def test_validate_mint(self):
+        self.assertTrue(preflight.validate_mint(
+            "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"))
+        for bad in ("../etc/passwd", "abc/def", "short", "0OIl" * 10,
+                    "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v?x=1",
+                    "", None, 123):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                preflight.validate_mint(bad)
+
+
+class TestTopPoolLiquidity(unittest.TestCase):
+    def test_limit_uses_top_pool_not_aggregate(self):
+        # BONK-shaped: aggregate $1.30M, top pool $187K -> limit ~$1.9K.
+        r = preflight.assess_trade(
+            healthy(liquidity_usd=187_373.3726,
+                    aggregate_liquidity_usd=1_304_749.16,
+                    volume_24h_usd=416_700.28),
+            "buy", 500)
+        self.assertAlmostEqual(r["model_size_limit_usd"], 1911.97,
+                               places=2)
+        self.assertIn("TOP POOL", r["size_limit_basis"])
+
+    def test_inconsistent_pools_filtered(self):
+        token = {
+            "data": {"attributes": {
+                "name": "USD Coin", "symbol": "USDC",
+                "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                "price_usd": "1.0015",
+                "total_reserve_in_usd": "287476323",
+                "volume_usd": {"h24": "524825737"}}},
+            "included": [{"type": "pool", "attributes": {
+                "name": "FAKE / USDC", "reserve_in_usd": "5903936474",
+                "quote_token_price_usd": "1.0002"},
+                "relationships": {
+                    "base_token": {"data": {"id": "solana_X"}},
+                    "quote_token": {"data": {
+                        "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"}}}}],
+        }
+        metrics, _ = parse_metrics(token, None, None, None,
+                                   rpc_status="not_attempted")
+        self.assertEqual(metrics["pools_filtered"], 1)
+        self.assertIsNone(metrics["liquidity_usd"])
+        r = preflight.assess_trade(metrics, "buy", 500)
+        self.assertEqual(r["verdict"], "BLOCK")
+
+
+class TestMcpHardening(unittest.TestCase):
+    CFG = TestMcpShape.CFG
+    BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+
+    def call(self, name, args, msg_id=9):
+        return mcp_server.handle(self.CFG, {
+            "jsonrpc": "2.0", "id": msg_id, "method": "tools/call",
+            "params": {"name": name, "arguments": args}})
+
+    def test_tools_have_output_schema_and_annotations(self):
+        resp = mcp_server.handle(self.CFG, {
+            "jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        for tool in resp["result"]["tools"]:
+            self.assertIn("outputSchema", tool)
+            self.assertIn("readOnlyHint", tool["annotations"])
+
+    def test_missing_args_clear_error(self):
+        resp = self.call("preflight_check", {"mint": self.BONK})
+        self.assertTrue(resp["result"]["isError"])
+        self.assertIn("missing required argument",
+                      resp["result"]["content"][0]["text"])
+
+    def test_invalid_mint_and_size_rejected(self):
+        for args in ({"mint": "../x", "side": "buy", "size_usd": 5},
+                     {"mint": self.BONK, "side": "buy",
+                      "size_usd": float("nan")},
+                     {"mint": self.BONK, "side": "hold", "size_usd": 5}):
+            resp = self.call("preflight_check", args)
+            self.assertTrue(resp["result"]["isError"], args)
+
+    def test_snapshot_identity_binding(self):
+        resp = self.call("preflight_check", {
+            "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "side": "buy", "size_usd": 500, "snapshot": "BONK"})
+        self.assertTrue(resp["result"]["isError"])
+        self.assertIn("bound to mint",
+                      resp["result"]["content"][0]["text"])
+
+    def test_snapshot_check_and_max_safe(self):
+        resp = self.call("preflight_check", {
+            "mint": self.BONK, "side": "buy", "size_usd": 500,
+            "snapshot": "BONK"})
+        payload = resp["result"]["structuredContent"]
+        self.assertEqual(payload["verdict"], "CAUTION")
+        self.assertEqual(payload["caution_kinds"], ["uncertainty"])
+        self.assertEqual(payload["data_mode"], "saved_snapshot")
+        self.assertFalse(payload["demo_data"])
+        self.assertIn("journal_status", payload)
+        resp2 = self.call("max_safe_size", {
+            "mint": self.BONK, "snapshot": "BONK"})
+        payload2 = resp2["result"]["structuredContent"]
+        self.assertAlmostEqual(payload2["model_size_limit_usd"], 1911.97,
+                               places=2)
+
+    def test_notification_with_id_not_answered(self):
+        self.assertIsNone(mcp_server.handle(self.CFG, {
+            "jsonrpc": "2.0", "id": 5,
+            "method": "notifications/cancelled"}))
+
+    def test_response_is_valid_json_no_nan(self):
+        import json as _json
+        resp = self.call("preflight_check", {
+            "mint": self.BONK, "side": "buy", "size_usd": 500,
+            "snapshot": "BONK"})
+        text = _json.dumps(resp, allow_nan=False)
+        self.assertNotIn("NaN", text)
 
 
 if __name__ == "__main__":

@@ -7,188 +7,352 @@
 <meta name="description" content="Autonomous agents trade long-tail Solana tokens blind. Preflight is the check they call first: mint + side + size in, ALLOW / CAUTION / BLOCK out, with evidence.">
 <style>
   :root{
-    --bg:#0b0f14; --panel:#121922; --panel2:#0f151e; --line:#223041;
-    --text:#e6edf3; --muted:#8b9bb0; --accent:#2dd4a7; --accent2:#38bdf8;
-    --red:#f87171; --orange:#fb923c; --yellow:#facc15; --green:#4ade80;
-    --radius:14px;
+    --ink:#161209; --ink2:#1e1910; --paper:#f0e7d3; --paper-dim:#c9bda0;
+    --muted:#97876a; --line:#3d3423; --line-soft:#2b2417;
+    --amber:#e9a13b; --amber-ink:#241703;
+    --red:#e0524d; --green:#8fbf6f;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --grot:"Helvetica Neue",Helvetica,Arial,"Segoe UI",Roboto,sans-serif;
   }
   *{box-sizing:border-box}
-  body{margin:0;background:radial-gradient(1100px 500px at 70% -10%,#123528 0%,var(--bg) 55%);
-       color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif}
-  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
-  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:14px;margin-bottom:6px}
-  .logo{font-size:34px;font-weight:800;letter-spacing:-.5px}
-  .logo span{color:var(--accent)}
-  .tag{color:var(--muted);max-width:640px}
-  .badge{display:inline-block;padding:2px 10px;border:1px solid var(--line);border-radius:999px;
-         color:var(--muted);font-size:12px;vertical-align:middle}
-  .grid{display:grid;grid-template-columns:1fr;gap:18px;margin-top:22px}
-  @media(min-width:900px){.grid{grid-template-columns:1.55fr 1fr}}
-  .card{background:linear-gradient(180deg,var(--panel),var(--panel2));
-        border:1px solid var(--line);border-radius:var(--radius);padding:20px}
-  .card h2{margin:0 0 12px;font-size:17px}
-  .card h3{margin:18px 0 8px;font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
-  input,select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);
-        background:#0a0e13;color:var(--text);font-size:15px}
-  input:focus,select:focus{outline:2px solid var(--accent2);border-color:transparent}
-  .row{display:flex;gap:10px;flex-wrap:wrap}
-  .row>*{flex:1}
-  button{cursor:pointer;border:0;border-radius:10px;padding:11px 18px;font-size:15px;font-weight:650}
-  .primary{background:var(--accent);color:#04241a;width:100%;margin-top:16px}
-  .primary:hover{filter:brightness(1.08)}
-  .ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
-  .ghost:hover{border-color:var(--accent2)}
-  .small{font-size:13px;color:var(--muted)}
-  .error{display:none;margin-top:14px;padding:12px 14px;border-radius:10px;
-         background:#2a1215;border:1px solid #7f1d1d;color:#fecaca;font-size:14px}
-  .demo-banner{display:none;margin-top:14px;padding:10px 14px;border-radius:10px;
-         background:#2a2107;border:1px solid #854d0e;color:#fde68a;font-weight:700;letter-spacing:.04em}
-  #result{display:none;margin-top:18px}
-  .verdict{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
-  .score-ring{width:118px;height:118px;border-radius:50%;display:grid;place-items:center;flex:none;
-        background:conic-gradient(var(--ring,#f87171) calc(var(--pct,0)*1%),#1c2735 0)}
-  .score-ring>div{width:94px;height:94px;border-radius:50%;background:var(--panel);
-        display:grid;place-items:center;text-align:center}
-  .score-num{font-size:32px;font-weight:800;line-height:1}
-  .score-sub{font-size:11px;color:var(--muted)}
-  .verdict h3{margin:0;font-size:24px;text-transform:none;letter-spacing:0;color:var(--text)}
-  table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
-  th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
-  .pts{font-weight:700;white-space:nowrap}
-  .pts.bad{color:var(--red)} .pts.mid{color:var(--orange)} .pts.ok{color:var(--green)}
-  .src{color:var(--muted);font-size:12.5px}
-  .thr{color:var(--muted);font-size:12px}
-  .flag{margin:6px 0;padding:9px 12px;border-left:3px solid var(--red);
-        background:#1d1114;border-radius:0 8px 8px 0;font-size:14px}
-  .ok-note{padding:9px 12px;border-left:3px solid var(--green);background:#0d1a12;
-        border-radius:0 8px 8px 0;font-size:14px}
-  ul.watch{list-style:none;margin:10px 0;padding:0}
-  ul.watch li{display:flex;justify-content:space-between;gap:8px;align-items:center;
-        padding:9px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:13.5px}
-  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all}
-  .alert-log{font-size:13.5px;max-height:220px;overflow:auto}
-  .alert-log div{padding:7px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:7px}
-  footer{margin-top:34px;color:var(--muted);font-size:13.5px;border-top:1px solid var(--line);padding-top:16px}
-  a{color:var(--accent2)}
-  .spin{display:none;margin-top:12px;color:var(--muted);font-size:14px}
+  html{background:var(--ink)}
+  body{margin:0;background:var(--ink);color:var(--paper);
+       font:16px/1.55 var(--grot);-webkit-font-smoothing:antialiased}
+  ::selection{background:var(--amber);color:var(--amber-ink)}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 28px 64px}
+
+  /* ---- top strip ---- */
+  .strip{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    padding:14px 0 10px;border-bottom:3px double var(--line);
+    font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;color:var(--muted);
+    text-transform:uppercase}
+  .strip b{color:var(--amber);font-weight:700}
+  .strip .r{text-align:right}
+
+  /* ---- masthead ---- */
+  .mast{display:grid;grid-template-columns:1fr;gap:18px;padding:44px 0 30px;
+    border-bottom:1px solid var(--line)}
+  @media(min-width:920px){.mast{grid-template-columns:1.5fr 1fr;align-items:end}}
+  .kicker{font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var(--amber);
+    text-transform:uppercase;margin:0 0 14px}
+  h1{margin:0;font-size:clamp(46px,7.2vw,88px);line-height:.96;font-weight:800;
+     letter-spacing:-.035em;text-transform:uppercase}
+  h1 .thin{display:block;font-weight:300;color:var(--paper-dim)}
+  .lede{margin:0;font-size:16.5px;line-height:1.6;color:var(--paper-dim);max-width:46ch}
+  .lede strong{color:var(--paper)}
+  .lede .calls{font-family:var(--mono);font-size:13px;color:var(--amber);
+    letter-spacing:.06em;display:block;margin-top:14px}
+
+  /* ---- layout ---- */
+  .deck{display:grid;grid-template-columns:1fr;gap:0}
+  @media(min-width:920px){
+    .deck{grid-template-columns:1.62fr 1fr}
+    .col-main{padding-right:44px;border-right:1px solid var(--line)}
+    .col-side{padding-left:36px}
+  }
+  section,aside{padding:30px 0 8px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin:0 0 6px}
+  .sec-no{font-family:var(--mono);font-size:12px;color:var(--amber);letter-spacing:.1em}
+  h2{margin:0;font-size:21px;font-weight:750;letter-spacing:-.01em;text-transform:uppercase}
+  .sec-sub{margin:0 0 20px;color:var(--muted);font-size:14px;max-width:58ch}
+  h3{font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.2em;
+     text-transform:uppercase;color:var(--muted);margin:30px 0 4px;
+     padding-bottom:8px;border-bottom:1px solid var(--line)}
+
+  /* ---- flight-plan strip form ---- */
+  .plan{border:1px solid var(--line);background:var(--ink2);position:relative}
+  .plan::before{content:"";position:absolute;left:0;top:0;bottom:0;width:10px;
+    border-right:1px dashed var(--line);
+    background-image:radial-gradient(circle at 5px 10px,var(--ink) 2.6px,transparent 3px);
+    background-size:10px 22px;background-repeat:repeat-y}
+  .plan-in{padding:20px 22px 22px 30px}
+  .fields{display:grid;grid-template-columns:1fr;gap:0 26px}
+  @media(min-width:640px){
+    .fields.a{grid-template-columns:1.15fr 1fr}
+    .fields.b{grid-template-columns:1fr 1.15fr}
+  }
+  label{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--muted);margin:16px 0 2px}
+  label .n{color:var(--amber)}
+  input,select{width:100%;padding:8px 2px 9px;border:0;border-bottom:1px solid var(--line);
+    border-radius:0;background:transparent;color:var(--paper);
+    font:16px var(--grot);appearance:none}
+  select{background-image:linear-gradient(45deg,transparent 49%,var(--amber) 50%),
+         linear-gradient(135deg,var(--amber) 50%,transparent 51%);
+    background-position:calc(100% - 14px) 55%,calc(100% - 8px) 55%;
+    background-size:6px 6px;background-repeat:no-repeat;cursor:pointer}
+  select option{background:var(--ink2);color:var(--paper)}
+  input::placeholder{color:#6d604a}
+  input:focus,select:focus{outline:none;border-bottom:2px solid var(--amber);
+    padding-bottom:8px;background:rgba(233,161,59,.05)}
+  .mono{font-family:var(--mono);word-break:break-all}
+  input.mono{font-size:14.5px;letter-spacing:.01em}
+
+  .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+  button{cursor:pointer;font-family:var(--mono);font-size:13px;font-weight:700;
+    letter-spacing:.1em;text-transform:uppercase;border-radius:0;padding:13px 20px}
+  .primary{background:var(--amber);color:var(--amber-ink);border:1px solid var(--amber);
+    flex:1 1 240px}
+  .primary:hover{background:var(--paper);border-color:var(--paper)}
+  .ghost{background:transparent;color:var(--paper-dim);border:1px solid var(--line)}
+  .ghost:hover{border-color:var(--amber);color:var(--amber)}
+  button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
+
+  .spin{display:none;margin-top:16px;font-family:var(--mono);font-size:13px;color:var(--amber)}
+  .spin::after{content:" …"}
+  .error{display:none;margin-top:16px;padding:12px 14px;border:1px solid var(--red);
+    color:#f3b8b5;font-size:14.5px;background:rgba(224,82,77,.07)}
+  .demo-banner{display:none;margin-top:16px;padding:11px 14px;border:1px dashed var(--amber);
+    color:var(--amber);font-family:var(--mono);font-size:13px;font-weight:700;
+    letter-spacing:.05em}
+
+  /* ---- verdict stamp ---- */
+  #result{display:none;margin-top:34px}
+  .verdict{display:flex;gap:34px;flex-wrap:wrap;align-items:center;
+    padding:6px 0 26px;border-bottom:1px solid var(--line)}
+  .stamp{flex:none;transform:rotate(-4deg);border:3px solid var(--ring,var(--red));
+    outline:1px solid var(--ring,var(--red));outline-offset:4px;
+    padding:14px 26px 11px;text-align:center;color:var(--ring,var(--red));
+    mix-blend-mode:screen}
+  .stamp .score-num{font-family:var(--mono);font-size:44px;font-weight:800;
+    letter-spacing:.08em;line-height:1}
+  .stamp .score-sub{font-family:var(--mono);font-size:10.5px;letter-spacing:.34em;
+    text-transform:uppercase;margin-top:6px}
+  .verdict-copy{min-width:260px;flex:1}
+  .verdict-copy h3{border:0;padding:0;margin:0 0 8px;font-family:var(--grot);
+    font-size:27px;font-weight:800;letter-spacing:-.02em;text-transform:none;color:var(--paper)}
+  .small{font-size:14px;color:var(--paper-dim)}
+  #tokenLine{font-family:var(--mono);font-size:13.5px;color:var(--paper)}
+  #confidenceLine{margin-top:5px;color:var(--muted)}
+
+  /* ---- runway gauge ---- */
+  .gauge{margin:24px 0 4px}
+  .gauge-top{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+  .gauge-top b{color:var(--paper);font-size:15px;letter-spacing:.02em}
+  .runway{height:26px;border:1px solid var(--line);position:relative;
+    background:repeating-linear-gradient(90deg,transparent 0 46px,var(--line-soft) 46px 47px)}
+  .runway::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;
+    background:repeating-linear-gradient(90deg,var(--muted) 0 16px,transparent 16px 30px);
+    opacity:.55;transform:translateY(-1px)}
+  .runway-fill{position:absolute;left:0;top:0;bottom:0;width:0;
+    background:var(--amber);opacity:.9;transition:width .5s ease}
+  .runway-fill.over{background:var(--red)}
+  .gauge-note{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:7px}
+
+  /* ---- checklist ---- */
+  .checklist{margin:0;padding:0;list-style:none}
+  .checklist li{display:grid;grid-template-columns:34px 1fr auto;gap:4px 12px;
+    padding:11px 0 10px;border-bottom:1px dotted var(--line);align-items:baseline}
+  .mark{font-family:var(--mono);font-size:16px;font-weight:800;text-align:center;
+    width:26px;height:26px;line-height:24px;border:1px solid var(--line)}
+  .mark.pass{color:var(--green);border-color:rgba(143,191,111,.5)}
+  .mark.block{color:var(--red);border-color:rgba(224,82,77,.6)}
+  .mark.caution{color:var(--amber);border-color:rgba(233,161,59,.55)}
+  .mark.unknown{color:var(--muted)}
+  .mark.context{color:var(--paper-dim)}
+  .ck-label{font-weight:650;font-size:15.5px}
+  .ck-idx{font-family:var(--mono);font-size:11px;color:var(--muted);margin-right:8px}
+  .ck-val{font-family:var(--mono);font-size:15px;font-weight:700;text-align:right;
+    white-space:nowrap}
+  .ck-val small{display:block;font-size:10.5px;letter-spacing:.18em;font-weight:700}
+  .ck-val .pass{color:var(--green)} .ck-val .block{color:var(--red)}
+  .ck-val .caution{color:var(--amber)} .ck-val .unknown{color:var(--muted)}
+  .ck-val .context{color:var(--paper-dim)}
+  .ck-meta{grid-column:2/4;font-size:12.5px;color:var(--muted)}
+  .ck-meta .thr{font-family:var(--mono);font-size:11.5px}
+
+  .flag{padding:10px 0 10px 18px;border-bottom:1px dotted var(--line);
+    position:relative;font-size:15px;color:var(--paper)}
+  .flag::before{content:"✕";position:absolute;left:0;color:var(--red);
+    font-family:var(--mono);font-weight:800}
+  .ok-note{padding:12px 0;font-size:15px;color:var(--paper-dim)}
+  .ok-note::before{content:"✓ ";color:var(--green);font-family:var(--mono);font-weight:800}
+  #unknowns{margin-top:14px;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+
+  /* ---- side column ---- */
+  ul.watch{list-style:none;margin:0;padding:0}
+  ul.watch li{display:flex;justify-content:space-between;gap:10px;align-items:center;
+    padding:11px 0;border-bottom:1px dotted var(--line);font-size:13.5px}
+  ul.watch .ghost{padding:7px 11px;font-size:11px}
+  .alert-log{font-family:var(--mono);font-size:12.5px;max-height:240px;overflow:auto}
+  .alert-log div{padding:8px 0 8px 14px;border-bottom:1px dotted var(--line);
+    border-left:2px solid var(--amber);color:var(--paper-dim);margin-bottom:2px}
+  .rules{font-size:14.5px;color:var(--paper-dim)}
+  .rules .mono{color:var(--amber);font-size:13px}
+  .thresholds{font-family:var(--mono);font-size:12.5px;color:var(--muted);
+    margin:14px 0 0;padding:0;list-style:none}
+  .thresholds li{padding:7px 0;border-bottom:1px dotted var(--line);
+    display:flex;justify-content:space-between;gap:14px}
+  .thresholds b{color:var(--red);font-weight:700;white-space:nowrap}
+
+  footer{margin-top:44px;border-top:3px double var(--line);padding-top:16px;
+    display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;
+    font-size:13.5px;color:var(--muted)}
+  footer a{color:var(--amber);text-decoration:none;border-bottom:1px dotted var(--amber)}
+  @media(max-width:640px){
+    .wrap{padding:0 18px 48px}
+    .stamp{transform:rotate(-3deg)}
+    .checklist li{grid-template-columns:30px 1fr auto}
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <div class="logo">Pre<span>flight</span></div>
-    <span class="badge">agent-to-agent · MCP + CLI + web · read-only</span>
-  </header>
-  <p class="tag">Autonomous trading agents move funds on long-tail Solana tokens with no
-  safety layer. Preflight is that layer: give it a mint, a side and a trade size, and it
-  cross-checks CoinGecko onchain liquidity, price and security data against live Solana
-  RPC state, then returns <strong>ALLOW / CAUTION / BLOCK</strong> with evidence, an
-  estimated slippage and the maximum safe size. Missing data is <em>unknown</em>, never
-  assumed safe. It never trades, signs, or moves funds — other agents call it first,
-  via MCP, CLI, or this page.</p>
+  <div class="strip">
+    <span><b>Preflight</b> · PF—01 · Solana</span>
+    <span class="r">Clearance desk for trading agents · read-only</span>
+  </div>
 
-  <div class="grid">
-    <section class="card" aria-label="Token check">
-      <h2>Pre-trade check</h2>
-      <label for="mint">Solana mint address</label>
-      <input id="mint" class="mono" placeholder="e.g. EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
-             autocomplete="off" spellcheck="false">
-      <div class="row">
-        <div>
-          <label for="side">Side</label>
-          <select id="side"><option value="buy">Buy</option><option value="sell">Sell</option></select>
+  <div class="mast">
+    <div>
+      <p class="kicker">Pre-trade clearance · MCP + CLI + web</p>
+      <h1>No clearance,<span class="thin">no trade.</span></h1>
+    </div>
+    <p class="lede">Autonomous agents swap into long-tail Solana tokens blind — $3K pools,
+    live mint authorities, prices nowhere near market. Preflight is the check they call
+    first: mint, side and size in; <strong>ALLOW, CAUTION or BLOCK</strong> out, with the
+    evidence stapled to it. Missing data reads <em>unknown</em>. Unknown never clears.
+    <span class="calls">It never trades, signs, or moves funds.</span></p>
+  </div>
+
+  <div class="deck">
+    <section class="col-main" aria-label="Token check">
+      <div class="sec-head"><span class="sec-no">01</span><h2>File a flight plan</h2></div>
+      <p class="sec-sub">One mint, one side, one intended size. The desk cross-checks
+      CoinGecko onchain liquidity, price and security data against live Solana RPC
+      state and a Jupiter route quote.
+      No API key? Run the full verdict flow on a <strong>saved live snapshot</strong>
+      (BONK / USDC, captured 2026-12-11 10:12 WIB) — real CoinGecko responses, clearly
+      labeled, not real-time.</p>
+
+      <div class="plan"><div class="plan-in">
+        <label for="mint"><span class="n">A</span> · Solana mint address</label>
+        <input id="mint" class="mono" placeholder="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+               autocomplete="off" spellcheck="false">
+        <div class="fields a">
+          <div>
+            <label for="side"><span class="n">B</span> · Side</label>
+            <select id="side"><option value="buy">Buy</option><option value="sell">Sell</option></select>
+          </div>
+          <div>
+            <label for="size"><span class="n">C</span> · Intended size (USD)</label>
+            <input id="size" type="number" min="1" step="any" value="500">
+          </div>
         </div>
-        <div>
-          <label for="size">Intended size (USD)</label>
-          <input id="size" type="number" min="1" step="any" value="500">
+        <div class="fields b">
+          <div>
+            <label for="plan"><span class="n">D</span> · CoinGecko plan</label>
+            <select id="plan">
+              <option value="demo">Demo key (api.coingecko.com)</option>
+              <option value="pro">Analyst / Lite / Pro key (pro-api.coingecko.com)</option>
+            </select>
+          </div>
+          <div>
+            <label for="apikey"><span class="n">E</span> · API key — stays in your browser</label>
+            <input id="apikey" type="password" placeholder="CG-…" autocomplete="off">
+          </div>
         </div>
-      </div>
-      <div class="row">
-        <div>
-          <label for="plan">CoinGecko plan</label>
-          <select id="plan">
-            <option value="demo">Demo key (api.coingecko.com)</option>
-            <option value="pro">Analyst / Lite / Pro key (pro-api.coingecko.com)</option>
-          </select>
+        <div class="actions">
+          <button class="primary" id="checkBtn">Request clearance →</button>
+          <button class="ghost" id="demoBtn">Demo fixture</button>
+          <button class="ghost" id="snapBonkBtn">Saved BONK snapshot · no key</button>
+          <button class="ghost" id="snapUsdcBtn">Saved USDC snapshot · no key</button>
+          <button class="ghost" id="watchAddBtn">+ Watchlist</button>
         </div>
-        <div>
-          <label for="apikey">CoinGecko API key (stored only in your browser)</label>
-          <input id="apikey" type="password" placeholder="CG-…" autocomplete="off">
-        </div>
-      </div>
-      <button class="primary" id="checkBtn">Run preflight check</button>
-      <div class="row" style="margin-top:10px">
-        <button class="ghost" id="demoBtn">No key? View labeled demo fixture</button>
-        <button class="ghost" id="watchAddBtn">Add mint to watchlist</button>
-      </div>
-      <div class="spin" id="spin">Querying CoinGecko onchain API + Solana RPC…</div>
-      <div class="error" id="error" role="alert"></div>
-      <div class="demo-banner" id="demoBanner">DEMO DATA — illustrative fixture, not a live token. Enter your own CoinGecko API key above for live checks.</div>
+        <div class="spin" id="spin">Tower is checking CoinGecko + Solana RPC</div>
+        <div class="error" id="error" role="alert"></div>
+        <div class="demo-banner" id="demoBanner">DEMO DATA — illustrative fixture, not a live token. Enter your own CoinGecko API key above for live checks.</div>
+      </div></div>
 
       <div id="result">
         <div class="verdict">
-          <div class="score-ring" id="ring"><div>
-            <div><div class="score-num" id="scoreNum">–</div><div class="score-sub">verdict</div></div>
-          </div></div>
-          <div>
+          <div class="stamp" id="ring">
+            <div class="score-num" id="scoreNum">–</div>
+            <div class="score-sub">Clearance</div>
+          </div>
+          <div class="verdict-copy">
             <h3 id="verdictText">–</h3>
-            <div class="small" id="tokenLine"></div>
+            <div id="tokenLine"></div>
             <div class="small" id="confidenceLine"></div>
           </div>
         </div>
-        <h3>Evidence — every figure with its source</h3>
-        <table>
-          <thead><tr><th>Check</th><th>Value</th><th>Status</th><th>Source &amp; thresholds</th></tr></thead>
-          <tbody id="signalRows"></tbody>
-        </table>
-        <h3>Reasons</h3>
+
+        <div class="gauge">
+          <div class="gauge-top">
+            <span>Runway · model size limit (est.)</span>
+            <b id="gaugeLabel">—</b>
+          </div>
+          <div class="runway"><div class="runway-fill" id="gaugeFill"></div></div>
+          <div class="gauge-note" id="gaugeNote"></div>
+        </div>
+
+        <h3>Pre-flight checklist — every figure sourced</h3>
+        <p class="small">Data powered by <a href="https://www.coingecko.com" rel="noopener">CoinGecko</a>
+        · On-chain data powered by <a href="https://www.geckoterminal.com" rel="noopener">GeckoTerminal</a>
+        · Route quote via Jupiter.</p>
+        <ul class="checklist" id="signalRows"></ul>
+
+        <h3>Ground crew notes</h3>
         <div id="flags"></div>
-        <div class="small" id="unknowns" style="margin-top:10px"></div>
+        <div id="unknowns"></div>
       </div>
     </section>
 
-    <aside class="card" aria-label="Watchlist monitor">
-      <h2>Watchlist monitor</h2>
-      <p class="small">Position monitor: re-checks watched mints on an interval and alerts
-      when the exit verdict changes, exit liquidity drops &gt;30%, max safe exit size
-      halves, or an authority flag flips. Same engine as
-      <span class="mono">agent.py watch</span> and the MCP
-      <span class="mono">watchlist_status</span> tool.</p>
+    <aside class="col-side" aria-label="Watchlist monitor">
+      <div class="sec-head"><span class="sec-no">02</span><h2>Watch the tower</h2></div>
+      <p class="sec-sub">Positions on the board get re-checked on an interval. You hear
+      about it when the exit verdict changes, exit liquidity drops over 30%, the model
+      exit size limit halves, or an authority flag flips. Same engine as
+      <span class="mono">agent.py watch</span> and MCP
+      <span class="mono">watchlist_status</span>.</p>
       <ul class="watch" id="watchList"></ul>
-      <div class="row">
-        <div>
-          <label for="interval">Re-check every</label>
-          <select id="interval">
-            <option value="60">1 minute</option>
-            <option value="300" selected>5 minutes</option>
-            <option value="900">15 minutes</option>
-          </select>
-        </div>
-      </div>
-      <div class="row" style="margin-top:12px">
+      <label for="interval">Re-check every</label>
+      <select id="interval">
+        <option value="60">1 minute</option>
+        <option value="300" selected>5 minutes</option>
+        <option value="900">15 minutes</option>
+      </select>
+      <div class="actions">
         <button class="ghost" id="monitorBtn">Start monitor</button>
         <button class="ghost" id="recheckBtn">Re-check now</button>
       </div>
-      <h3>Alerts</h3>
+      <h3>Tower log</h3>
       <div class="alert-log" id="alertLog"><div class="small">No alerts yet. Add a mint and start the monitor.</div></div>
-      <h3>How the decision works</h3>
-      <p class="small">Explicit BLOCK thresholds (honeypot, liquidity &lt;$5K or unknown,
-      estimated slippage &gt;10%, size &gt;25% of liquidity, pool &lt;~1h old, pool price
-      &gt;5% from market, freeze authority on a sell, top-10 holders &gt;80% on a buy) and
-      CAUTION thresholds for everything softer. Any BLOCK check blocks; any CAUTION or
-      unknown check cautions. Full methodology in the README. Other agents call the same
-      engine via MCP: <span class="mono">preflight_check</span>,
-      <span class="mono">max_safe_size</span>, <span class="mono">watchlist_status</span>.</p>
+
+      <h3>When the tower says no</h3>
+      <p class="rules">Hard blocks, published in the open. Any one of them grounds the
+      trade. CAUTION splits three ways: <strong>by size</strong> (resize to the model
+      limit and re-check), <strong>by risk</strong> (active authority, concentration —
+      resizing does not clear it), and <strong>by uncertainty</strong> (unmeasured data
+      is never assumed safe). Risk and uncertainty halt an autonomous agent for human
+      approval. Full methodology in the README. Other agents call the same desk over MCP:
+      <span class="mono">preflight_check</span>, <span class="mono">max_safe_size</span>,
+      <span class="mono">watchlist_status</span>.</p>
+      <ul class="thresholds">
+        <li><span>Honeypot flagged</span><b>BLOCK</b></li>
+        <li><span>Top-pool liquidity under $5K, or unknown</span><b>BLOCK</b></li>
+        <li><span>Estimated slippage over 10%</span><b>BLOCK</b></li>
+        <li><span>Size over 25% of top-pool liquidity</span><b>BLOCK</b></li>
+        <li><span>Pool under ~1 hour old</span><b>BLOCK</b></li>
+        <li><span>Pool price over 5% from market</span><b>BLOCK</b></li>
+        <li><span>Freeze authority live, on a sell</span><b>BLOCK</b></li>
+        <li><span>Permanent delegate / non-transferable (Token-2022)</span><b>BLOCK</b></li>
+        <li><span>Top-10 holders over 80%, on a buy</span><b>BLOCK</b></li>
+        <li><span>Mint authority live, on a buy</span><b>HALT</b></li>
+        <li><span>Sellability / route unverified</span><b>HALT</b></li>
+      </ul>
     </aside>
   </div>
 
   <footer>
-    Data by <a href="https://www.coingecko.com/en/api" rel="noopener">CoinGecko</a>
-    (onchain API) · Chain state via Solana JSON-RPC
-    (<span class="mono">api.mainnet-beta.solana.com</span>, replace with your own RPC if rate-limited).
-    Preflight is a pre-trade risk check, not financial advice. Your API key never leaves this browser.
+    <span>Data powered by <a href="https://www.coingecko.com" rel="noopener">CoinGecko</a>
+    · On-chain data powered by <a href="https://www.geckoterminal.com" rel="noopener">GeckoTerminal</a>
+    · Chain state via Solana JSON-RPC
+    (<span class="mono">api.mainnet-beta.solana.com</span>) · Route quote via Jupiter.</span>
+    <span>A risk check, not financial advice. Your key is stored only in this
+    browser's localStorage and sent only to CoinGecko.</span>
   </footer>
 </div>
 
@@ -203,6 +367,19 @@ const RPC_URL = "https://api.mainnet-beta.solana.com";
 const $ = id => document.getElementById(id);
 
 /* ---------- decision engine (mirror of preflight.py) ---------- */
+const QUOTE_MAX_AGE_SECONDS=30;
+function validateMint(mint){
+  if(typeof mint!=="string"||!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint))
+    throw new Error("mint must be a base58 Solana public key (32-44 chars, base58 alphabet)");
+  return mint;
+}
+function validateTradeInputs(side,size){
+  if(side!=="buy"&&side!=="sell") throw new Error("side must be 'buy' or 'sell'");
+  const n=typeof size==="boolean"||size==null?NaN:Number(size);
+  if(!Number.isFinite(n)||n<=0)
+    throw new Error("size_usd must be a finite positive number");
+  return n;
+}
 function fmtUsd(v){
   if (v == null) return "unknown";
   if (Math.abs(v) >= 1e6) return "$" + (v/1e6).toFixed(2) + "M";
@@ -219,97 +396,341 @@ function maxSafeSize(liq,vol){
   if(vol) size=Math.min(size,0.05*vol);
   return Math.round(size*100)/100;
 }
+function finiteOrNull(v){
+  if(typeof v==="boolean"||v==null) return null;
+  const n=Number(v); return Number.isFinite(n)?n:null;
+}
 function assessTrade(m,side,size){
-  const C=[];
-  const add=(label,display,threshold,status,source,reason)=>
-    C.push({label,display,threshold,status,source,reason:reason||null});
-  const liq=m.liquidity_usd;
-  if(liq==null) add("Pool liquidity (total reserve)","unknown","block if <$5.0K or unknown","block",
+  size=validateTradeInputs(side,size);
+  m=m||{};
+  const C=[],EPS=1e-9;
+  const add=(name,label,display,threshold,status,category,source,reason)=>
+    C.push({name,label,display,threshold,status,category,
+            clears_by_resize:category==="size",source,reason:reason||null});
+  const liq=finiteOrNull(m.liquidity_usd);
+  const aggregate=finiteOrNull(m.aggregate_liquidity_usd);
+  if(liq==null) add("liquidity","Top pool liquidity (reserve)","unknown",
+    "block if <$5.0K or unknown","block","hard_block",
     m.liquidity_usd_source||"CoinGecko token top_pools",
-    "Liquidity unknown: an agent must not trade without exit depth data");
-  else add("Pool liquidity (total reserve)",fmtUsd(liq),"block <$5.0K, caution <$50.0K",
-    liq<5000?"block":liq<50000?"caution":"pass",
-    m.liquidity_usd_source||"CoinGecko token top_pools",
-    liq<5000?"Liquidity "+fmtUsd(liq)+" is below the $5.0K floor":
-    liq<50000?"Thin liquidity: "+fmtUsd(liq)+" total reserve":null);
-  if(m.price_usd==null) add("CoinGecko market price","unknown","block if unknown","block",
-    "CoinGecko token","No market price: cannot sanity-check execution price");
-  const slip=estimateSlippage(size,liq);
-  if(slip==null) add("Estimated price impact","unknown","block >10%, caution >2%","unknown",
-    "derived: size vs CoinGecko reserve (constant-product approx)");
-  else add("Estimated price impact",slip.toFixed(2)+"%","block >10%, caution >2%",
-    slip>10?"block":slip>2?"caution":"pass",
-    "derived: size vs CoinGecko reserve (constant-product approx)",
-    slip>2?fmtUsd(size)+" into "+fmtUsd(liq)+" liquidity moves price ~"+slip.toFixed(1)+"% against the agent":null);
-  if(liq){ const share=100*size/liq;
-    add("Trade size / liquidity",share.toFixed(2)+"%","block >25%, caution >5%",
-      share>25?"block":share>5?"caution":"pass","derived: intended size vs CoinGecko reserve",
-      share>5?"Trade is "+share.toFixed(1)+"% of all pool liquidity":null); }
-  if(m.price_usd&&m.pool_price_usd){
-    const dev=Math.abs(m.pool_price_usd-m.price_usd)/m.price_usd*100;
-    add("Pool price vs market price",dev.toFixed(2)+"%","block >5%, caution >2%",
-      dev>5?"block":dev>2?"caution":"pass",
-      "CoinGecko token price_usd vs top pool base_token_price_usd",
-      dev>2?"Top pool trades "+dev.toFixed(1)+"% away from CoinGecko market price":null);
-  } else add("Pool price vs market price","unknown","block >5%, caution >2%","unknown",
-      "CoinGecko token price_usd vs top pool base_token_price_usd");
-  const auth=(label,v,src,blockSell,reason)=>{
-    if(v==null) add(label,"unknown",blockSell?"block sell / caution buy if active":"caution if active","unknown",src);
-    else if(v&&blockSell&&side==="sell") add(label,"ACTIVE","block sell / caution buy if active","block",src,reason);
-    else add(label,v?"ACTIVE":"renounced",blockSell?"block sell / caution buy if active":"caution if active",
-      v?"caution":"pass",src,v?reason:null);
-  };
-  auth("Mint authority",m.mint_authority_active,
-    m.mint_authority_active_source||"Solana RPC getAccountInfo",false,
-    "Mint authority active: supply can be inflated after the agent buys");
-  auth("Freeze authority",m.freeze_authority_active,
-    m.freeze_authority_active_source||"Solana RPC getAccountInfo",true,
-    side==="sell"?"Freeze authority active: the position account can be frozen, exit is not guaranteed"
-                 :"Freeze authority active: holder accounts can be frozen");
-  if(m.is_honeypot==null) add("Honeypot flag","unknown","block if flagged","unknown","CoinGecko token info");
-  else add("Honeypot flag",m.is_honeypot?"FLAGGED":"not flagged","block if flagged",
-    m.is_honeypot?"block":"pass","CoinGecko token info",
-    m.is_honeypot?"CoinGecko flags this token as a honeypot":null);
-  if(m.pool_age_days==null) add("Oldest top-pool age","unknown","block <0.05d, caution <7d","unknown","CoinGecko top_pools pool_created_at");
-  else add("Oldest top-pool age",m.pool_age_days.toFixed(2)+" days","block <0.05d, caution <7d",
-    m.pool_age_days<0.05?"block":m.pool_age_days<7?"caution":"pass","CoinGecko top_pools pool_created_at",
-    m.pool_age_days<0.05?"Pool is only hours old: no track record, rug window is open":
-    m.pool_age_days<7?"Pool under a week old":null);
-  if(m.fdv_usd&&liq){ const mult=m.fdv_usd/liq;
-    add("FDV / liquidity multiple",mult.toFixed(1)+"x","caution >50x",
-      mult>50?"caution":"pass","CoinGecko token",
-      mult>50?"FDV is "+Math.round(mult)+"x the liquidity backing it":null);
-  } else add("FDV / liquidity multiple","unknown","caution >50x","unknown","CoinGecko token");
-  if(m.volume_24h_usd!=null){
-    const share=m.volume_24h_usd?100*size/m.volume_24h_usd:Infinity;
-    add("Trade size / 24h volume",m.volume_24h_usd?share.toFixed(2)+"%":"no volume",
-      "caution >10%",share>10?"caution":"pass","CoinGecko token volume_usd.h24",
-      share>10?"Trade is >10% of a full day's volume":null);
-  } else add("Trade size / 24h volume","unknown","caution >10%","unknown","CoinGecko token volume_usd.h24");
-  if(m.price_change_24h_pct==null) add("Price change 24h","unknown","caution |move| >50%","unknown","CoinGecko top pool");
-  else add("Price change 24h",(m.price_change_24h_pct>=0?"+":"")+m.price_change_24h_pct.toFixed(1)+"%",
-    "caution |move| >50%",Math.abs(m.price_change_24h_pct)>50?"caution":"pass","CoinGecko top pool",
-    Math.abs(m.price_change_24h_pct)>50?"Price moved "+Math.round(m.price_change_24h_pct)+"% in 24h: volatility regime, size down":null);
-  if(m.top10_holder_pct==null) add("Top-10 holder share","unknown","block buy >80%, caution >50%","unknown",
-    m.top10_holder_pct_source||"CoinGecko token info holders");
+    "Top-pool liquidity unknown: an agent must not trade without verified exit depth");
   else{
-    const v=m.top10_holder_pct;
-    const status=v>80&&side==="buy"?"block":v>50?"caution":"pass";
-    add("Top-10 holder share",v.toFixed(1)+"%","block buy >80%, caution >50%",status,
-      m.top10_holder_pct_source||"CoinGecko token info holders",
-      status==="block"?"Top 10 wallets hold "+Math.round(v)+"%: exit depends on insiders not selling":
-      status==="caution"?"Top 10 wallets hold "+Math.round(v)+"% of supply":null);
+    const status=liq<5000?"block":liq<50000?"caution":"pass";
+    let source=m.liquidity_usd_source||"CoinGecko token top_pools";
+    if(aggregate!=null) source+=" (top pool; aggregate reserve "+fmtUsd(aggregate)+
+      " is context, not exit depth)";
+    add("liquidity","Top pool liquidity (reserve)",fmtUsd(liq),
+      "block <$5.0K, caution <$50.0K",status,
+      status==="block"?"hard_block":status==="caution"?"risk":"context",source,
+      status==="block"?"Top pool liquidity "+fmtUsd(liq)+" is below the $5.0K floor":
+      status==="caution"?"Thin top pool: "+fmtUsd(liq)+" reserve (aggregate reserve across pools is not exit depth)":null);
   }
-  if(m.gt_score==null) add("CoinGecko GT Score","unknown","caution <50","unknown","CoinGecko token info");
-  else add("CoinGecko GT Score",Math.round(m.gt_score)+"/100","caution <50",
-    m.gt_score<50?"caution":"pass","CoinGecko token info",
-    m.gt_score<50?"GT Score "+Math.round(m.gt_score)+"/100":null);
-
+  const filtered=m.pools_filtered||0;
+  if(filtered) add("pool_consistency","Pool data consistency",
+    filtered+" pool(s) filtered","context","context","context",
+    "CoinGecko token top_pools",
+    filtered+" top pool(s) excluded as internally inconsistent (reserve exceeds 150% of the token's total reserve); they are not counted as exit depth");
+  const price=finiteOrNull(m.price_usd);
+  if(price==null) add("price","CoinGecko market price","unknown","block if unknown",
+    "block","hard_block","CoinGecko token",
+    "No market price: cannot sanity-check execution price");
+  const slip=estimateSlippage(size,liq);
+  if(slip==null) add("slippage","Estimated price impact","unknown",
+    "block >10%, caution >2%","unknown","uncertainty",
+    "derived: size vs top-pool reserve (constant-product approx)");
+  else{
+    const status=slip>10+EPS?"block":slip>2+EPS?"caution":"pass";
+    add("slippage","Estimated price impact",slip.toFixed(2)+"%",
+      "block >10%, caution >2%",status,
+      status==="block"?"hard_block":status==="caution"?"size":"context",
+      "derived: size vs top-pool reserve (constant-product approx)",
+      status!=="pass"?fmtUsd(size)+" into a "+fmtUsd(liq)+" top pool moves price ~"+slip.toFixed(1)+"% against the agent (model estimate)":null);
+  }
+  if(liq){ const share=100*size/liq;
+    const status=share>25+EPS?"block":share>5+EPS?"caution":"pass";
+    add("size_share","Trade size / top-pool liquidity",share.toFixed(2)+"%",
+      "block >25%, caution >5%",status,
+      status==="block"?"hard_block":status==="caution"?"size":"context",
+      "derived: intended size vs top-pool reserve",
+      status!=="pass"?"Trade is "+share.toFixed(1)+"% of the top pool's liquidity":null);
+  }
+  /* Jupiter route quote (official check when supplied) */
+  const quote=m.jupiter_quote||null;
+  let quoteSummary=null;
+  if(quote){
+    const age=finiteOrNull(quote.age_seconds);
+    const impact=finiteOrNull(quote.price_impact_pct);
+    quoteSummary={status:quote.status,price_impact_pct:impact,
+      out_amount_raw:quote.out_amount_raw!=null?quote.out_amount_raw:null,
+      swap_usd_value:finiteOrNull(quote.swap_usd_value),
+      route_labels:quote.route_labels||[],
+      context_slot:quote.context_slot!=null?quote.context_slot:null,
+      fetched_at:quote.fetched_at||null,age_seconds:age,
+      slippage_bps:quote.slippage_bps!=null?quote.slippage_bps:null,
+      sell_route_quoted:!!quote.sell_route,detail:quote.detail||null,
+      source:"Jupiter lite-api swap quote (public, no key)"};
+    const thr="block >10% impact, caution (size) >2%, stale >"+QUOTE_MAX_AGE_SECONDS+"s = uncertainty";
+    if(quote.status==="ok"&&age!=null&&age>QUOTE_MAX_AGE_SECONDS)
+      add("jupiter_quote","Jupiter route quote","stale ("+Math.round(age)+"s old)",thr,
+        "unknown","uncertainty",quoteSummary.source,
+        "Jupiter quote is "+Math.round(age)+"s old (limit "+QUOTE_MAX_AGE_SECONDS+"s): re-fetch before proceeding");
+    else if(quote.status==="ok"&&impact==null)
+      add("jupiter_quote","Jupiter route quote","route, impact unknown",thr,
+        "unknown","uncertainty",quoteSummary.source,
+        "Jupiter quoted a route but reported no price impact");
+    else if(quote.status==="ok"){
+      const status=impact>10+EPS?"block":impact>2+EPS?"caution":"pass";
+      const route=(quote.route_labels||[]).join("+")||"route unknown";
+      add("jupiter_quote","Jupiter route quote","impact "+impact.toFixed(3)+"%",thr,
+        status,status==="block"?"hard_block":status==="caution"?"size":"context",
+        quoteSummary.source,
+        status!=="pass"?"Jupiter route ("+route+") price impact "+impact.toFixed(2)+"% at this size; a quote is not an execution guarantee":null);
+    }
+    else if(quote.status==="unavailable_at_capture")
+      add("jupiter_quote","Jupiter route quote","unavailable at capture",thr,
+        "unknown","uncertainty",quoteSummary.source,
+        "No Jupiter quote was captured with this saved snapshot; route/impact at capture time is unverified");
+    else if(quote.status==="no_route")
+      add("jupiter_quote","Jupiter route quote","no route",thr,
+        "unknown","uncertainty",quoteSummary.source,
+        "Jupiter returned no route for this pair/size; execution route is unverified (other venues may exist)");
+    else
+      add("jupiter_quote","Jupiter route quote","unavailable",thr,
+        "unknown","uncertainty",quoteSummary.source,
+        "Jupiter quote unavailable ("+(quote.detail||"quote fetch failed")+"); route/impact unverified, never assumed safe");
+  }
+  const poolPrice=finiteOrNull(m.pool_price_usd);
+  if(price&&poolPrice){
+    const dev=Math.abs(poolPrice-price)/price*100;
+    const status=dev>5+EPS?"block":dev>2+EPS?"caution":"pass";
+    add("price_deviation","Pool price vs market price",dev.toFixed(2)+"%",
+      "block >5%, caution >2%",status,
+      status==="block"?"hard_block":status==="caution"?"risk":"context",
+      "CoinGecko token price_usd vs top pool price (oriented)",
+      status!=="pass"?"Top pool trades "+dev.toFixed(1)+"% away from CoinGecko market price":null);
+  } else add("price_deviation","Pool price vs market price","unknown",
+      "block >5%, caution >2%","unknown","uncertainty",
+      "CoinGecko token price_usd vs top pool price (oriented)");
+  const mintSrc=m.mint_authority_active_source||"Solana RPC getAccountInfo";
+  if(m.mint_authority_active==null)
+    add("mint_authority","Mint authority","unknown",
+      "caution (risk) on buy if active; context on sell","unknown","uncertainty",mintSrc);
+  else if(m.mint_authority_active&&side==="buy")
+    add("mint_authority","Mint authority","ACTIVE",
+      "caution (risk) on buy if active; context on sell","caution","risk",mintSrc,
+      "Mint authority active: supply can be inflated after the agent buys; resizing does not clear this");
+  else if(m.mint_authority_active)
+    add("mint_authority","Mint authority","ACTIVE",
+      "caution (risk) on buy if active; context on sell","context","context",mintSrc,
+      "Mint authority active (context on a sell: inflation does not itself block exit)");
+  else
+    add("mint_authority","Mint authority","renounced",
+      "caution (risk) on buy if active; context on sell","pass","context",mintSrc);
+  const freezeSrc=m.freeze_authority_active_source||"Solana RPC getAccountInfo";
+  if(m.freeze_authority_active==null)
+    add("freeze_authority","Freeze authority","unknown",
+      "block sell / caution (risk) buy if active","unknown","uncertainty",freezeSrc);
+  else if(m.freeze_authority_active&&side==="sell")
+    add("freeze_authority","Freeze authority","ACTIVE",
+      "block sell / caution (risk) buy if active","block","hard_block",freezeSrc,
+      "Freeze authority active: the position account can be frozen, exit is not guaranteed");
+  else if(m.freeze_authority_active)
+    add("freeze_authority","Freeze authority","ACTIVE",
+      "block sell / caution (risk) buy if active","caution","risk",freezeSrc,
+      "Freeze authority active: holder accounts can be frozen after entry; resizing does not clear this");
+  else
+    add("freeze_authority","Freeze authority","renounced",
+      "block sell / caution (risk) buy if active","pass","context",freezeSrc);
+  /* Token program + Token-2022 extensions (mirror of preflight.py).
+     Unmeasured = uncertainty, never assumed absent. Classic SPL Token
+     mints cannot carry extensions: absent fields are measured-absent. */
+  {
+    const extSrc=m.token_extensions_source||
+      "Solana RPC getAccountInfo (jsonParsed mint extensions)";
+    let program=typeof m.token_program==="string"
+      ?m.token_program.trim().toLowerCase()||null:null;
+    const F={permanent_delegate_active:m.permanent_delegate_active??null,
+      transfer_hook_active:m.transfer_hook_active??null,
+      transfer_fee_bps:finiteOrNull(m.transfer_fee_bps),
+      default_account_frozen:m.default_account_frozen??null,
+      mint_close_authority_active:m.mint_close_authority_active??null,
+      non_transferable:m.non_transferable??null};
+    if(F.default_account_frozen==null&&
+       typeof m.default_account_state==="string"&&m.default_account_state.trim())
+      F.default_account_frozen=
+        m.default_account_state.trim().toLowerCase()==="frozen";
+    const unknownExt=m.token_extensions_unknown||null;
+    if(program==="spl-token"){
+      for(const [k,v] of [["permanent_delegate_active",false],
+          ["transfer_hook_active",false],["transfer_fee_bps",0],
+          ["default_account_frozen",false],
+          ["mint_close_authority_active",false],["non_transferable",false]])
+        if(F[k]==null) F[k]=v;
+      add("token_program","Token program","SPL Token",
+        "extensions n/a on classic SPL Token","pass","context",extSrc);
+    }else if(program==="token-2022")
+      add("token_program","Token program","Token-2022",
+        "mint extensions inspected (see below)","pass","context",extSrc);
+    else{
+      add("token_program","Token program","unknown",
+        "unknown program = uncertainty","unknown","uncertainty",extSrc,
+        "Token program unmeasured: cannot tell classic SPL Token from Token-2022, so mint extensions are unverified");
+      if(Object.values(F).every(v=>v==null)&&!unknownExt)
+        add("token_extensions","Token-2022 extensions","unknown",
+          "permanent delegate / transfer hook / transfer fee / default state / close authority / non-transferable unverified",
+          "unknown","uncertainty",extSrc,
+          "Mint extensions unmeasured (no RPC mint data); never assumed absent");
+    }
+    const combinedUnknown=program!=="spl-token"&&program!=="token-2022"&&
+      Object.values(F).every(v=>v==null)&&!unknownExt;
+    if(!combinedUnknown){
+      const boolCheck=(name,label,value,threshold,onTrue)=>{
+        if(value==null) add(name,label,"unknown",threshold,
+          "unknown","uncertainty",extSrc);
+        else if(value) add(name,label,onTrue[2],threshold,
+          onTrue[0],onTrue[1],extSrc,onTrue[3]);
+        else add(name,label,"absent",threshold,"pass","context",extSrc);
+      };
+      boolCheck("permanent_delegate","Permanent delegate",
+        F.permanent_delegate_active,
+        "block buy / caution (risk) sell if present",
+        side==="buy"
+          ?["block","hard_block","PRESENT",
+            "Permanent delegate present: a third party can transfer or burn tokens from any holder account — a standing rug vector; resizing cannot clear this"]
+          :["caution","risk","PRESENT",
+            "Permanent delegate present: a third party can transfer or burn tokens from holder accounts, including before an exit settles; resizing does not clear this"]);
+      boolCheck("transfer_hook","Transfer hook",F.transfer_hook_active,
+        "caution (risk) if present",
+        ["caution","risk","PRESENT",
+         "Transfer hook present: custom program logic runs on every transfer and can reject sells; resizing does not clear this"]);
+      if(F.transfer_fee_bps==null)
+        add("transfer_fee","Transfer fee (Token-2022)","unknown",
+          "caution (risk) >500 bps (5%)","unknown","uncertainty",extSrc);
+      else{
+        const fee=F.transfer_fee_bps, st=fee>500?"caution":"pass";
+        add("transfer_fee","Transfer fee (Token-2022)",
+          (fee/100).toFixed(2)+"% ("+Math.round(fee)+" bps)",
+          "caution (risk) >500 bps (5%)",st,
+          st==="caution"?"risk":"context",extSrc,
+          st==="caution"?"Transfer fee "+(fee/100).toFixed(2)+"% is withheld on every transfer (buy and sell); resizing does not clear this":null);
+      }
+      boolCheck("default_account_state","Default account state",
+        F.default_account_frozen,"caution (risk) if frozen by default",
+        ["caution","risk","FROZEN by default",
+         "New token accounts start frozen and need the freeze authority to thaw; receiving/exiting can be gated; resizing does not clear this"]);
+      boolCheck("mint_close_authority","Mint close authority",
+        F.mint_close_authority_active,
+        "context if present (closable only at zero supply)",
+        ["context","context","PRESENT",
+         "Mint close authority present (context: a mint can only be closed at zero supply)"]);
+      boolCheck("non_transferable","Non-transferable extension",
+        F.non_transferable,"block if present (tokens cannot move)",
+        ["block","hard_block","PRESENT",
+         "Non-transferable mint: tokens cannot be transferred, so a swap position cannot be entered or exited normally"]);
+      if(unknownExt){
+        const names=Array.isArray(unknownExt)?unknownExt.join(", ")
+          :"unparseable extension data";
+        add("token_extensions_unknown","Unrecognized mint extensions",
+          names,"unknown extensions = uncertainty",
+          "unknown","uncertainty",extSrc,
+          "Mint carries extension(s) Preflight does not model ("+names+"); their transfer restrictions are unverified, never assumed safe");
+      }
+    }
+  }
+  const sellRoute=!!(quote&&quote.status==="ok"&&quote.sell_route);
+  if(m.is_honeypot===true)
+    add("honeypot","Honeypot flag","FLAGGED","block if flagged","block","hard_block",
+      "CoinGecko token info","CoinGecko flags this token as a honeypot");
+  else if(m.is_honeypot===false)
+    add("honeypot","Honeypot flag","not flagged","block if flagged","pass","context",
+      "CoinGecko token info");
+  else if(sellRoute)
+    add("honeypot","Honeypot flag","unverified",
+      "block if flagged; unknown = uncertainty unless a sell route is quoted",
+      "context","context","CoinGecko token info + Jupiter sell quote",
+      "Sellability unverified by CoinGecko (flag unknown); a Jupiter sell route is quoted, which is supporting evidence of a route, not proof a sell will execute");
+  else
+    add("honeypot","Honeypot flag","unknown",
+      "block if flagged; unknown = uncertainty unless a sell route is quoted",
+      "unknown","uncertainty","CoinGecko token info",
+      "Sellability unverified: CoinGecko honeypot flag is unknown and no Jupiter sell route was quoted");
+  const age=finiteOrNull(m.pool_age_days);
+  if(age==null) add("pool_age","Oldest top-pool age","unknown",
+    "block <0.05d, caution <7d","unknown","uncertainty",
+    "CoinGecko top_pools pool_created_at");
+  else{
+    const status=age<0.05?"block":age<7?"caution":"pass";
+    add("pool_age","Oldest top-pool age",age.toFixed(2)+" days",
+      "block <0.05d, caution <7d",status,
+      status==="block"?"hard_block":status==="caution"?"risk":"context",
+      "CoinGecko top_pools pool_created_at",
+      status==="block"?"Pool is only hours old: no track record, rug window is open":
+      status==="caution"?"Pool under a week old (oldest top pool, not token age)":null);
+  }
+  const fdv=finiteOrNull(m.fdv_usd), fdvBase=aggregate||liq;
+  if(fdv&&fdvBase){ const mult=fdv/fdvBase;
+    add("fdv_multiple","FDV / liquidity multiple",mult.toFixed(1)+"x","context >50x",
+      mult>50?"context":"pass","context","CoinGecko token",
+      mult>50?"FDV is "+Math.round(mult)+"x the aggregate liquidity backing it (risk context; does not block ALLOW by itself)":null);
+  } else add("fdv_multiple","FDV / liquidity multiple","unknown","context >50x",
+      "context","context","CoinGecko token");
+  const vol=finiteOrNull(m.volume_24h_usd);
+  if(vol!=null){
+    const share=vol?100*size/vol:Infinity;
+    const status=share>10+EPS?"caution":"pass";
+    add("size_vs_volume","Trade size / 24h volume",
+      vol?share.toFixed(2)+"%":"no volume","caution >10%",status,
+      status==="caution"?"size":"context","CoinGecko token volume_usd.h24",
+      status==="caution"?"Trade is >10% of a full day's volume":null);
+  } else add("size_vs_volume","Trade size / 24h volume","unknown","caution >10%",
+      "unknown","uncertainty","CoinGecko token volume_usd.h24");
+  const change=finiteOrNull(m.price_change_24h_pct);
+  if(change==null) add("price_change","Price change 24h","unknown",
+    "caution (risk) |move| >50%","context","context","CoinGecko top pool");
+  else{
+    const status=Math.abs(change)>50+EPS?"caution":"pass";
+    add("price_change","Price change 24h",
+      (change>=0?"+":"")+change.toFixed(1)+"%","caution (risk) |move| >50%",status,
+      status==="caution"?"risk":"context","CoinGecko top pool",
+      status==="caution"?"Price moved "+Math.round(change)+"% in 24h: volatility regime; resizing alone does not clear this":null);
+  }
+  const top10=finiteOrNull(m.top10_holder_pct);
+  const holderSrc=m.top10_holder_pct_source||"CoinGecko token info holders";
+  const holderNote=" (top-10 share can include pool/vault/custodian/burn accounts; it is a concentration signal, not proof of insider control)";
+  if(top10==null) add("holder_concentration","Top-10 holder share","unknown",
+    "block buy >80%, caution (risk) >50%","unknown","uncertainty",holderSrc);
+  else if(top10>80&&side==="buy")
+    add("holder_concentration","Top-10 holder share",top10.toFixed(1)+"%",
+      "block buy >80%, caution (risk) >50%","block","hard_block",holderSrc,
+      "Top 10 wallets hold "+Math.round(top10)+"%: exit depends on insiders not selling"+holderNote);
+  else if(top10>50)
+    add("holder_concentration","Top-10 holder share",top10.toFixed(1)+"%",
+      "block buy >80%, caution (risk) >50%","caution","risk",holderSrc,
+      "Top 10 wallets hold "+Math.round(top10)+"% of supply; resizing does not clear this"+holderNote);
+  else add("holder_concentration","Top-10 holder share",top10.toFixed(1)+"%",
+      "block buy >80%, caution (risk) >50%","pass","context",holderSrc);
+  const gt=finiteOrNull(m.gt_score);
+  if(gt==null) add("gt_score","CoinGecko GT Score","unknown",
+    "caution (risk) <50","unknown","uncertainty","CoinGecko token info");
+  else{
+    const status=gt<50?"caution":"pass";
+    add("gt_score","CoinGecko GT Score",Math.round(gt)+"/100",
+      "caution (risk) <50",status,status==="caution"?"risk":"context",
+      "CoinGecko token info",
+      status==="caution"?"GT Score "+Math.round(gt)+"/100; resizing does not clear this":null);
+  }
   const verdict=C.some(c=>c.status==="block")?"BLOCK":
     C.some(c=>c.status==="caution"||c.status==="unknown")?"CAUTION":"ALLOW";
-  return {verdict,side,size_usd:size,estimated_slippage_pct:slip,
-    max_safe_size_usd:maxSafeSize(liq,m.volume_24h_usd),checks:C,
-    reasons:C.filter(c=>c.reason).map(c=>c.reason),
+  const cautionKinds=verdict==="CAUTION"
+    ?[...new Set(C.filter(c=>c.status==="caution"||c.status==="unknown")
+                  .map(c=>c.category))].sort():[];
+  const limit=maxSafeSize(liq,vol);
+  return {verdict,side,size_usd:size,caution_kinds:cautionKinds,
+    clears_by_resize:verdict==="CAUTION"&&cautionKinds.length===1&&cautionKinds[0]==="size",
+    estimated_slippage_pct:slip,max_safe_size_usd:limit,
+    model_size_limit_usd:limit,top_pool_liquidity_usd:liq,
+    aggregate_liquidity_usd:aggregate,jupiter_quote:quoteSummary,
+    token_program:m.token_program||null,
+    checks:C,reasons:C.filter(c=>c.reason).map(c=>c.reason),
     unknowns:C.filter(c=>c.status==="unknown").map(c=>c.label)};
 }
 
@@ -334,22 +755,112 @@ async function rpc(method,params){
   return json.result;
 }
 
-function parseMetrics(token,info,holders,mintAcct){
+/* Token program + Token-2022 extensions from getAccountInfo jsonParsed.
+   Mirror of agent.parse_mint_extensions: owner is authority of record;
+   unmeasured/malformed stays null/unknown, never assumed absent. */
+const TOKEN_PROGRAM_ID="TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022_PROGRAM_ID="TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+function parseMintExtensions(mintAcct){
+  const out={token_program:null,permanent_delegate_active:null,
+    transfer_hook_active:null,transfer_fee_bps:null,
+    default_account_frozen:null,mint_close_authority_active:null,
+    non_transferable:null,token_extensions_unknown:null,present:[]};
+  const value=mintAcct&&mintAcct.value;
+  if(!value||typeof value!=="object") return out;
+  const data=value.data||{}, label=data.program;
+  let program=null;
+  if(value.owner===TOKEN_PROGRAM_ID||label==="spl-token") program="spl-token";
+  else if(value.owner===TOKEN_2022_PROGRAM_ID||
+          label==="spl-token-2022"||label==="token-2022") program="token-2022";
+  else return out;
+  out.token_program=program;
+  const absent=()=>{out.permanent_delegate_active=false;
+    out.transfer_hook_active=false;out.transfer_fee_bps=0;
+    out.default_account_frozen=false;out.mint_close_authority_active=false;
+    out.non_transferable=false;};
+  if(program==="spl-token"){ absent(); return out; }
+  const info=data.parsed&&data.parsed.info;
+  const extensions=info&&info.extensions;
+  if(!Array.isArray(extensions)){ out.token_extensions_unknown=true; return out; }
+  absent();
+  const modeled=new Set(["permanentDelegate","transferHook",
+    "transferFeeConfig","defaultAccountState","mintCloseAuthority",
+    "nonTransferable"]);
+  const benign=new Set(["metadataPointer","tokenMetadata","groupPointer",
+    "tokenGroup","groupMemberPointer","tokenGroupMember"]);
+  const fieldOf={permanentDelegate:"permanent_delegate_active",
+    transferHook:"transfer_hook_active",transferFeeConfig:"transfer_fee_bps",
+    defaultAccountState:"default_account_frozen",
+    mintCloseAuthority:"mint_close_authority_active",
+    nonTransferable:"non_transferable"};
+  const authority=v=>(v==null||v==="11111111111111111111111111111111")?false
+    :(typeof v==="string"&&v)?true:null;
+  const unrecognized=[];
+  for(const entry of extensions){
+    if(!entry||typeof entry.extension!=="string"){
+      unrecognized.push("unparseable"); continue; }
+    const name=entry.extension; out.present.push(name);
+    if(benign.has(name)) continue;
+    if(!modeled.has(name)){ unrecognized.push(name); continue; }
+    const state=entry.state;
+    if(!state||typeof state!=="object"){
+      unrecognized.push(name); out[fieldOf[name]]=null; continue; }
+    if(name==="permanentDelegate"){
+      out.permanent_delegate_active=authority(state.delegate);
+      if(out.permanent_delegate_active==null) unrecognized.push(name);
+    }else if(name==="transferHook"){
+      out.transfer_hook_active=authority(state.programId);
+      if(out.transfer_hook_active==null) unrecognized.push(name);
+    }else if(name==="mintCloseAuthority"){
+      out.mint_close_authority_active=authority(state.closeAuthority);
+      if(out.mint_close_authority_active==null) unrecognized.push(name);
+    }else if(name==="nonTransferable") out.non_transferable=true;
+    else if(name==="defaultAccountState"){
+      if(["frozen","initialized","uninitialized"].includes(state.accountState))
+        out.default_account_frozen=state.accountState==="frozen";
+      else{ out.default_account_frozen=null; unrecognized.push(name); }
+    }else if(name==="transferFeeConfig"){
+      const bps=["olderTransferFee","newerTransferFee"]
+        .map(k=>state[k]&&typeof state[k]==="object"
+          ?fnum(state[k].transferFeeBasisPoints):null)
+        .filter(v=>v!=null);
+      if(bps.length) out.transfer_fee_bps=Math.max(...bps);
+      else{ out.transfer_fee_bps=null; unrecognized.push(name); }
+    }
+  }
+  if(unrecognized.length) out.token_extensions_unknown=unrecognized;
+  return out;
+}
+
+function parseMetrics(token,info,holders,mintAcct,nowMs,rpcStatus){
   const m={},facts={};
   const attrs=(token&&token.data&&token.data.attributes)||{};
   facts.name=attrs.name||null; facts.symbol=attrs.symbol||null;
+  if(attrs.decimals!=null) facts.decimals=attrs.decimals;
   facts.price_usd=fnum(attrs.price_usd); m.price_usd=facts.price_usd; m.pool_price_usd=null;
   m.fdv_usd=fnum(attrs.fdv_usd);
   facts.market_cap_usd=fnum(attrs.market_cap_usd);
   m.volume_24h_usd=attrs.volume_usd?fnum(attrs.volume_usd.h24):null;
-  const poolRows=((token&&token.included)||[]).filter(p=>p.type==="pool");
+  const aggregate=fnum(attrs.total_reserve_in_usd);
+  m.aggregate_liquidity_usd=aggregate;
+  const allPoolRows=((token&&token.included)||[]).filter(p=>p.type==="pool");
+  // Pools reserving >150% of the token's total reserve are internally
+  // inconsistent; filter them out, never count them as exit depth.
+  const poolRows=allPoolRows.filter(row=>{
+    const reserve=fnum((row.attributes||{}).reserve_in_usd);
+    return !(aggregate&&reserve!=null&&reserve>1.5*aggregate);
+  });
+  m.pools_filtered=allPoolRows.length-poolRows.length;
+  facts.pools_filtered=m.pools_filtered;
   const pools=poolRows.map(p=>p.attributes||{});
-  const reserveSum=pools.reduce((a,p)=>a+(fnum(p.reserve_in_usd)||0),0);
-  m.liquidity_usd=fnum(attrs.total_reserve_in_usd)||(pools.length?reserveSum:null);
+  const reserves=pools.map(p=>fnum(p.reserve_in_usd)).filter(v=>v!=null);
+  // Decision liquidity = TOP POOL reserve; aggregate is context only.
+  m.liquidity_usd=reserves.length?Math.max(...reserves):null;
+  m.liquidity_usd_source="CoinGecko token top_pools reserve_in_usd";
   facts.pool_count=pools.length||null;
   const ages=pools.map(p=>p.pool_created_at?Date.parse(p.pool_created_at):NaN)
                   .filter(Number.isFinite)
-                  .map(t=>(Date.now()-t)/86400000);
+                  .map(t=>((nowMs||Date.now())-t)/86400000);
   m.pool_age_days=ages.length?Math.max(...ages):null;
   m.price_change_24h_pct=null;
   if(poolRows.length){
@@ -364,6 +875,7 @@ function parseMetrics(token,info,holders,mintAcct){
     const isBase=!!addr&&relId("base_token").endsWith(addr);
     const isQuote=!!addr&&relId("quote_token").endsWith(addr);
     facts.top_pool_name=top.name||null;
+    facts.top_pool_reserve_usd=fnum(top.reserve_in_usd);
     if(isQuote&&!isBase){
       m.pool_price_usd=fnum(top.quote_token_price_usd);
       // price_change_percentage tracks the base token; unknown here.
@@ -412,17 +924,82 @@ function parseMetrics(token,info,holders,mintAcct){
       else if(typeof flag==="string"&&["yes","no"].includes(flag.trim().toLowerCase()))
         m[key]=flag.trim().toLowerCase()==="yes";
       else continue;
-      m[key+"_source"]="CoinGecko token info (RPC unavailable)";
+      m[key+"_source"]=rpcStatus==="unavailable"
+        ?"CoinGecko token info (RPC unavailable)"
+        :rpcStatus==="not_attempted"
+        ?"CoinGecko token info (saved snapshot; RPC not captured)"
+        :"CoinGecko token info (RPC returned no parsed mint data)";
     }
   }
+  const ext=parseMintExtensions(mintAcct);
+  Object.assign(m,ext); delete m.present;
+  facts.token_program=ext.token_program;
+  facts.token_extensions=ext.present;
+  if(ext.token_program==null)
+    m.token_extensions_source=rpcStatus==="unavailable"
+      ?"Solana RPC unavailable — token program/extensions unverified"
+      :rpcStatus==="not_attempted"
+      ?"saved snapshot; RPC not captured — token program/extensions unverified"
+      :"Solana RPC returned no recognizable mint account — token program/extensions unverified";
   return {metrics:m,facts};
 }
 
-async function liveCheck(mint,plan,key){
+const JUPITER_QUOTE_URL="https://lite-api.jup.ag/swap/v1/quote";
+const USDC_MINT="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+async function fetchJupiterQuote(inputMint,outputMint,amountRaw){
+  const url=JUPITER_QUOTE_URL+"?inputMint="+encodeURIComponent(inputMint)+
+    "&outputMint="+encodeURIComponent(outputMint)+
+    "&amount="+Math.floor(amountRaw)+"&slippageBps=50";
+  const resp=await fetch(url);
+  if(!resp.ok) throw new Error("Jupiter HTTP "+resp.status);
+  const json=await resp.json();
+  if(!json||json.outAmount==null) return null;
+  return {out_amount_raw:json.outAmount,
+    price_impact_pct:fnum(json.priceImpactPct),
+    swap_usd_value:fnum(json.swapUsdValue),
+    route_labels:(json.routePlan||[])
+      .map(r=>(r.swapInfo||{}).label).filter(Boolean),
+    context_slot:json.contextSlot!=null?json.contextSlot:null};
+}
+async function fetchJupiterEvidence(mint,side,size,metrics,facts){
+  const fetchedAt=new Date();
+  const base={fetched_at:fetchedAt.toISOString().replace(/\.\d+Z$/,"Z"),
+    age_seconds:0,slippage_bps:50,sell_route:false};
+  const price=metrics.price_usd, decimals=facts.decimals;
+  try{
+    let parsed;
+    if(side==="buy")
+      parsed=await fetchJupiterQuote(USDC_MINT,mint,size*1e6);
+    else{
+      if(!price||decimals==null)
+        return {...base,status:"error",
+          detail:"cannot size sell quote without price/decimals"};
+      parsed=await fetchJupiterQuote(mint,USDC_MINT,
+        (size/price)*Math.pow(10,decimals));
+    }
+    if(!parsed) return {...base,status:"no_route",
+      detail:"Jupiter returned no route for this pair/size"};
+    const ev={...base,status:"ok",...parsed,sell_route:side==="sell"};
+    if(side==="buy"&&price&&decimals!=null){
+      try{
+        const probe=await fetchJupiterQuote(mint,USDC_MINT,
+          (size/price)*Math.pow(10,decimals));
+        ev.sell_route=probe!==null;
+      }catch(e){ ev.sell_route=false; }
+    }
+    ev.age_seconds=Math.round((Date.now()-fetchedAt.getTime())/100)/10;
+    return ev;
+  }catch(e){
+    return {...base,status:"error",detail:String(e.message||e).slice(0,160)};
+  }
+}
+
+async function liveCheck(mint,plan,key,side,size){
+  validateMint(mint);
   const notes=[];
   const token=await cgGet(plan,key,
     "/onchain/networks/solana/tokens/"+encodeURIComponent(mint)+"?include=top_pools");
-  let info=null,holders=null,mintAcct=null;
+  let info=null,holders=null,mintAcct=null,rpcStatus="ok";
   try{ info=await cgGet(plan,key,
     "/onchain/networks/solana/tokens/"+encodeURIComponent(mint)+"/info"); }
   catch(e){ notes.push("token info unavailable (HTTP "+(e.status||"?")+
@@ -434,35 +1011,69 @@ async function liveCheck(mint,plan,key){
       "); using holder distribution from token info"); }
   }
   try{ mintAcct=await rpc("getAccountInfo",[mint,{encoding:"jsonParsed"}]); }
-  catch(e){ notes.push("Solana RPC unavailable; authority flags fall back to CoinGecko info"); }
-  const out=parseMetrics(token,info,holders,mintAcct);
+  catch(e){ rpcStatus="unavailable";
+    notes.push("Solana RPC unavailable; authority flags fall back to CoinGecko info"); }
+  const out=parseMetrics(token,info,holders,mintAcct,null,rpcStatus);
+  if(out.metrics.pools_filtered)
+    notes.push(out.metrics.pools_filtered+" inconsistent top pool(s) filtered (reserve >150% of total reserve)");
+  if(side&&size)
+    out.metrics.jupiter_quote=await fetchJupiterEvidence(
+      mint,side,size,out.metrics,out.facts);
   out.notes=notes;
   return out;
 }
 
 /* ---------- demo fixture (labeled, illustrative) ---------- */
 const DEMO={
-  metrics:{liquidity_usd:18400,fdv_usd:920000,volume_24h_usd:61000,pool_age_days:3.2,
+  metrics:{liquidity_usd:18400,aggregate_liquidity_usd:26100,fdv_usd:920000,
+    volume_24h_usd:61000,pool_age_days:3.2,
     price_change_24h_pct:87,mint_authority_active:true,freeze_authority_active:false,
-    top10_holder_pct:64,gt_score:38,is_honeypot:false,price_usd:0.00092,pool_price_usd:0.00097},
+    token_program:"spl-token",permanent_delegate_active:false,transfer_hook_active:false,
+    transfer_fee_bps:0,default_account_frozen:false,mint_close_authority_active:false,
+    non_transferable:false,
+    top10_holder_pct:64,gt_score:38,is_honeypot:false,price_usd:0.00092,pool_price_usd:0.00097,
+    jupiter_quote:{status:"error",detail:"fixture data has no live route",sell_route:false}},
   facts:{name:"Demo Token (fixture)",symbol:"DEMO",price_usd:0.00092,
     market_cap_usd:410000,pool_count:2,holder_count:312,top_pool_name:"DEMO / SOL"}
 };
+
+
+/* ---------- saved live snapshots (no key needed) ----------
+   Real CoinGecko responses captured 2026-12-11 10:12 WIB (03:12 UTC),
+   trimmed to parser fields (holder addresses removed). SAVED data:
+   proves the full flow with zero key, never presented as real-time.
+   No API key is embedded. Same data as snapshots.py in the repo. */
+const SNAPSHOT_CAPTURED_LABEL="2026-12-11 10:12 WIB (03:12 UTC)";
+const SNAPSHOT_CAPTURED_MS=Date.parse("2026-12-11T03:12:00Z");
+const SNAPSHOTS={"BONK": {"mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "token": {"data": {"id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "type": "token", "attributes": {"address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "name": "Bonk", "symbol": "Bonk", "decimals": 5, "price_usd": "0.000001851185438", "fdv_usd": "162893681.431346", "market_cap_usd": "162893681.431346", "total_reserve_in_usd": "1304749.15556437931935645126746347468185675620864833264064222158768546667951603591566088398640539766736102256677688529329245849396059648534626828", "volume_usd": {"h24": "416700.280746634"}}}, "included": [{"id": "solana_5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9", "type": "pool", "attributes": {"name": "Bonk / SOL", "address": "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9", "reserve_in_usd": "180164.1354", "base_token_price_usd": "0.00000185118543767731694496757146540168244519368564", "quote_token_price_usd": "57.762996428897219344084078581", "pool_created_at": "2026-05-01T00:00:04Z", "price_change_percentage": {"m5": "-0.41", "m15": "-0.35", "m30": "-0.33", "h1": "-0.73", "h6": "-1.04", "h24": "-1.72"}, "volume_usd": {"m5": "48.8484827049", "m15": "1458.3775825192", "m30": "1688.7921907799", "h1": "3023.486889936", "h6": "59361.1922410573", "h24": "172307.804221388"}, "fdv_usd": "162683836.810759", "market_cap_usd": "162683836.810759"}, "relationships": {"base_token": {"data": {"id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "type": "token"}}, "quote_token": {"data": {"id": "solana_So11111111111111111111111111111111111111112", "type": "token"}}, "dex": {"data": {"id": "orca", "type": "dex"}}}}, {"id": "solana_31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777", "type": "pool", "attributes": {"name": "Bonk / USDC", "address": "31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777", "reserve_in_usd": "187373.3726", "base_token_price_usd": "0.00000185962669024184572927649887776178646623079926008739320742056405", "quote_token_price_usd": "1.0019428682075298716944538997620240116597174555637495441175549", "pool_created_at": "2026-05-01T01:08:20Z", "price_change_percentage": {"m5": "0", "m15": "0", "m30": "-0.01", "h1": "0.01", "h6": "-0.41", "h24": "-2.04"}, "volume_usd": {"m5": "0.0", "m15": "0.0", "m30": "1.254626311", "h1": "3062.675457343", "h6": "46397.2036797689", "h24": "149032.678958603"}, "fdv_usd": "163636463.131519", "market_cap_usd": "163636463.131519"}, "relationships": {"base_token": {"data": {"id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "type": "token"}}, "quote_token": {"data": {"id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token"}}, "dex": {"data": {"id": "meteora", "type": "dex"}}}}, {"id": "solana_5Dp922oSaj9rdLHTxZzq1B7QV7KmwY7U7K1JNCRhc45J", "type": "pool", "attributes": {"name": "Bonk / USDC", "address": "5Dp922oSaj9rdLHTxZzq1B7QV7KmwY7U7K1JNCRhc45J", "reserve_in_usd": "56508.8226", "base_token_price_usd": "0.00000184091567174804", "quote_token_price_usd": "0.995451537217069", "pool_created_at": "2026-06-16T19:28:58Z", "price_change_percentage": {"m5": "-0.38", "m15": "-0.89", "m30": "-0.71", "h1": "-1.08", "h6": "-1.06", "h24": "-2.35"}, "volume_usd": {"m5": "223.1345141918", "m15": "277.2160707714", "m30": "604.7011253539", "h1": "961.0132343196", "h6": "11918.0466291299", "h24": "17491.2143374787"}, "fdv_usd": "161990001.062774", "market_cap_usd": "161990001.062774"}, "relationships": {"base_token": {"data": {"id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "type": "token"}}, "quote_token": {"data": {"id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token"}}, "dex": {"data": {"id": "zerofi", "type": "dex"}}}}]}, "info": {"data": {"id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "type": "token", "attributes": {"address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "name": "Bonk", "symbol": "Bonk", "decimals": 5, "gt_score": 58.879701298701306, "holders": {"count": 1015527, "distribution_percentage": {"top_10": "40.4103", "11_20": "9.765", "21_40": "11.4677", "rest": "38.357"}, "last_updated": "2026-12-11T03:03:25Z"}, "mint_authority": "no", "freeze_authority": "no", "is_honeypot": "unknown"}}}, "holders": {"data": {"id": "solana_DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "type": "top_holder", "attributes": {"last_updated_at": "2026-12-11T03:03:25.049Z", "holders": [{"rank": 1, "percentage": "10.6207"}, {"rank": 2, "percentage": "9.4858"}, {"rank": 3, "percentage": "6.0996"}, {"rank": 4, "percentage": "3.0554"}, {"rank": 5, "percentage": "2.9536"}, {"rank": 6, "percentage": "2.2244"}, {"rank": 7, "percentage": "1.7768"}, {"rank": 8, "percentage": "1.485"}, {"rank": 9, "percentage": "1.4658"}, {"rank": 10, "percentage": "1.2432"}]}}}}, "USDC": {"mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "token": {"data": {"id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token", "attributes": {"address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "name": "USD Coin", "symbol": "USDC", "decimals": 6, "price_usd": "1.0015590278", "fdv_usd": "8522460044.45802", "market_cap_usd": "69759545604.0569", "total_reserve_in_usd": "287476323.353584511521166859803430827358042550410461867949675543450827049282503765155608660946258437733813797084", "volume_usd": {"h24": "524825737.573173"}}}, "included": [{"id": "solana_FKf9idvALq9JUERae8KFwpckCukUB8epqqe1SpThsWYy", "type": "pool", "attributes": {"name": "MONERO / USDC", "address": "FKf9idvALq9JUERae8KFwpckCukUB8epqqe1SpThsWYy", "reserve_in_usd": "802117782.3199", "base_token_price_usd": "297.348565994744631359589469901387413550922876", "quote_token_price_usd": "1.0015590278136814461380845144845568161321814", "pool_created_at": "2026-12-09T18:20:57Z", "price_change_percentage": {"m5": "0", "m15": "0", "m30": "0", "h1": "0.41", "h6": "0.05", "h24": "-0.17"}, "volume_usd": {"m5": "0.0", "m15": "0.0", "m30": "12.3596447865", "h1": "77.4823398129", "h6": "3570355.90522328", "h24": "4172260.78073345"}, "fdv_usd": "8522460044.45802", "market_cap_usd": "69759545604.0569"}, "relationships": {"base_token": {"data": {"id": "solana_FsxctzyfiFoHLjGkmew1is5grrBexeY5NHMnSFbL78UV", "type": "token"}}, "quote_token": {"data": {"id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token"}}, "dex": {"data": {"id": "raydium-clmm", "type": "dex"}}}}, {"id": "solana_6nZfZE76wXYCSnRwmpQs1Dvz9QqyYNEzffDRUccHKvQy", "type": "pool", "attributes": {"name": "MONERO / USDC", "address": "6nZfZE76wXYCSnRwmpQs1Dvz9QqyYNEzffDRUccHKvQy", "reserve_in_usd": "5903936474.6959", "base_token_price_usd": "281.764479925576702382629432265273399524387204", "quote_token_price_usd": "1.000218963827807294066568603063833133222902", "pool_created_at": "2026-12-05T05:48:22Z", "price_change_percentage": {"m5": "-0.19", "m15": "-0.1", "m30": "-0.1", "h1": "0.23", "h6": "-0.16", "h24": "0.19"}, "volume_usd": {"m5": "0.4843756447", "m15": "24.9366840684", "m30": "24.9366840684", "h1": "25.4199921215", "h6": "88280.1100232259", "h24": "416327.272803323"}, "fdv_usd": "8511057180.06414", "market_cap_usd": "69666208863.8959"}, "relationships": {"base_token": {"data": {"id": "solana_HmQttuEy8HNbhtyf6dGNHSMN43hdwsEQUMgGwGcBx9Mm", "type": "token"}}, "quote_token": {"data": {"id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token"}}, "dex": {"data": {"id": "raydium-clmm", "type": "dex"}}}}, {"id": "solana_6yYB5GPhk3dHqAqjSnsHKGjZFzes4vDNEqNuVBHpZNXg", "type": "pool", "attributes": {"name": "Aerodrome / USDC", "address": "6yYB5GPhk3dHqAqjSnsHKGjZFzes4vDNEqNuVBHpZNXg", "reserve_in_usd": "3355767895.4377", "base_token_price_usd": "0.33619638028813710170352770224068457673056543", "quote_token_price_usd": "0.997888021778741697446683651570258849876923", "pool_created_at": "2026-12-10T04:36:30Z", "price_change_percentage": {"m5": "0", "m15": "0", "m30": "0", "h1": "0", "h6": "-0.43", "h24": "-0.41"}, "volume_usd": {"m5": "0.0", "m15": "0.0", "m30": "0.0", "h1": "0.0", "h6": "124271.293073946", "h24": "716403.082128338"}, "fdv_usd": "8491222742.0256", "market_cap_usd": "69503856517.5473"}, "relationships": {"base_token": {"data": {"id": "solana_ejUYDW9BQbyb6MuAPb1qi8rM2J27parEQeZoGxwaeRo", "type": "token"}}, "quote_token": {"data": {"id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token"}}, "dex": {"data": {"id": "raydium-clmm", "type": "dex"}}}}]}, "info": null, "holders": null}};
+function runSnapshot(name){
+  hideError();
+  const snap=SNAPSHOTS[name];
+  $("mint").value=snap.mint;
+  setBanner("SAVED LIVE DATA — captured "+SNAPSHOT_CAPTURED_LABEL+
+    ", not real-time. Real CoinGecko responses, no API key used.");
+  const {metrics,facts}=parseMetrics(snap.token,snap.info,snap.holders,null,
+                                     SNAPSHOT_CAPTURED_MS,"not_attempted");
+  metrics.jupiter_quote={status:"unavailable_at_capture",sell_route:false};
+  render(metrics,facts,[],
+    "Saved live data captured "+SNAPSHOT_CAPTURED_LABEL+" — verdict is only as fresh as that capture");
+}
 
 /* ---------- rendering ---------- */
 function esc(s){return String(s).replace(/[&<>"']/g,c=>(
   {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
-function render(metrics,facts,notes){
-  const side=$("side").value, size=parseFloat($("size").value)||500;
+function render(metrics,facts,notes,dataLabel){
+  const side=$("side").value;
+  let size;
+  try{ size=validateTradeInputs(side,$("size").value); }
+  catch(e){ showError("Intended size must be a finite positive number of USD — no default was substituted."); return null; }
   const r=assessTrade(metrics,side,size);
   $("result").style.display="block";
   $("scoreNum").textContent=r.verdict;
-  $("scoreNum").style.fontSize=r.verdict.length>5?"20px":"26px";
-  const ring=$("ring");
-  ring.style.setProperty("--pct",r.verdict==="BLOCK"?100:r.verdict==="CAUTION"?55:18);
-  ring.style.setProperty("--ring",
-    r.verdict==="BLOCK"?"var(--red)":r.verdict==="CAUTION"?"var(--orange)":"var(--green)");
+  $("scoreNum").style.fontSize=r.verdict.length>5?"34px":"44px";
+  $("ring").style.setProperty("--ring",
+    r.verdict==="BLOCK"?"var(--red)":r.verdict==="CAUTION"?"var(--amber)":"var(--green)");
   $("verdictText").textContent=side.toUpperCase()+" "+fmtUsd(size)+" — "+r.verdict;
   $("tokenLine").textContent=
     (facts.name||"Unknown token")+" ("+(facts.symbol||"?")+")"+
@@ -471,21 +1082,52 @@ function render(metrics,facts,notes){
     " · FDV "+fmtUsd(metrics.fdv_usd)+
     (facts.holder_count!=null?" · "+facts.holder_count+" holders":"");
   $("confidenceLine").textContent=
+    (r.verdict==="CAUTION"
+      ?"CAUTION by "+r.caution_kinds.join("/")+" — policy: "+
+       (r.clears_by_resize?"resize to the model limit and re-check. "
+                          :"halt for human approval; resizing does not clear risk/uncertainty. ")
+      :"")+
     "Estimated slippage "+(r.estimated_slippage_pct==null?"unknown":r.estimated_slippage_pct.toFixed(2)+"%")+
-    " · Maximum safe size "+fmtUsd(r.max_safe_size_usd)+
-    " (≤2% impact, ≤5% of 24h volume)"+
+    " · Model size limit "+fmtUsd(r.model_size_limit_usd)+
+    " (top-pool model bound: ≤2% est. impact, ≤5% of 24h volume — not a safety guarantee)"+
+    (r.jupiter_quote
+      ?" · Jupiter quote: "+(r.jupiter_quote.status==="ok"
+          ?"impact "+r.jupiter_quote.price_impact_pct+"% via "+
+           (r.jupiter_quote.route_labels.join("+")||"unknown route")+
+           ", tolerance "+r.jupiter_quote.slippage_bps+" bps, fetched "+
+           r.jupiter_quote.fetched_at
+          :r.jupiter_quote.status+" (uncertainty)")
+      :"")+
+    (dataLabel?" · "+dataLabel:"")+
     (notes&&notes.length?" · "+notes.join(" · "):"");
-  $("signalRows").innerHTML=r.checks.map(c=>{
-    const cls=c.status==="block"?"bad":c.status==="caution"?"mid":
-              c.status==="pass"?"ok":"";
-    return "<tr><td>"+esc(c.label)+"</td><td>"+esc(c.display)+
-      "</td><td class='pts "+cls+"'>"+c.status.toUpperCase()+
-      "</td><td><span class='src'>"+esc(c.source)+
-      "</span><br><span class='thr'>"+esc(c.threshold)+"</span></td></tr>";
-  }).join("");
+  /* runway gauge: intended size against the safe-size limit */
+  const fill=$("gaugeFill");
+  if(r.max_safe_size_usd){
+    const pct=Math.min(100,100*size/r.max_safe_size_usd);
+    fill.style.width=pct.toFixed(1)+"%";
+    fill.className="runway-fill"+(size>r.max_safe_size_usd?" over":"");
+    $("gaugeLabel").textContent=fmtUsd(r.max_safe_size_usd);
+    $("gaugeNote").textContent="Your "+fmtUsd(size)+" uses "+
+      Math.round(100*size/r.max_safe_size_usd)+"% of the model runway"+
+      (size>r.max_safe_size_usd?" — past the end of it. Size down.":".");
+  }else{
+    fill.style.width="0"; fill.className="runway-fill over";
+    $("gaugeLabel").textContent="unknown";
+    $("gaugeNote").textContent="No runway figure without liquidity data. That alone grounds the trade.";
+  }
+  const MARK={pass:"✓",block:"✕",caution:"!",unknown:"?",context:"i"};
+  $("signalRows").innerHTML=r.checks.map((c,i)=>
+    "<li><span class='mark "+c.status+"'>"+MARK[c.status]+"</span>"+
+    "<span class='ck-label'><span class='ck-idx'>"+String(i+1).padStart(2,"0")+"</span>"+
+    esc(c.label)+"</span>"+
+    "<span class='ck-val'>"+esc(c.display)+
+    "<small class='"+c.status+"'>"+c.status.toUpperCase()+"</small></span>"+
+    "<span class='ck-meta'>"+esc(c.source)+
+    " · <span class='thr'>"+esc(c.threshold)+"</span></span></li>"
+  ).join("");
   $("flags").innerHTML=r.reasons.length
     ? r.reasons.map(f=>"<div class='flag'>"+esc(f)+"</div>").join("")
-    : "<div class='ok-note'>All checks pass at this size. That is not a safety guarantee — re-check before executing, liquidity moves.</div>";
+    : "<div class='ok-note'>All required checks pass at this size (context notes above do not block). That is not a safety guarantee — re-check before executing, liquidity moves.</div>";
   $("unknowns").textContent=r.unknowns.length
     ? "Unknown (not assumed safe): "+r.unknowns.join(", ")
     : "All checks measured.";
@@ -493,6 +1135,12 @@ function render(metrics,facts,notes){
 }
 function showError(msg){ const e=$("error"); e.textContent=msg; e.style.display="block"; }
 function hideError(){ $("error").style.display="none"; }
+const DEMO_BANNER_TEXT="DEMO DATA — illustrative fixture, not a live token. Enter your own CoinGecko API key above for live checks.";
+function setBanner(text){
+  const b=$("demoBanner");
+  if(text){ b.textContent=text; b.style.display="block"; }
+  else b.style.display="none";
+}
 
 /* ---------- settings persistence ---------- */
 function saveSettings(){
@@ -511,7 +1159,7 @@ function saveWatch(){ localStorage.setItem("preflight.watch",JSON.stringify(watc
 function renderWatch(){
   $("watchList").innerHTML=watch.length?watch.map(mint=>{
     const s=snapshots[mint];
-    const label=s?esc(s.symbol||"")+" · exit "+esc(s.verdict)+" · max-safe "+fmtUsd(s.max_safe_size_usd)
+    const label=s?esc(s.symbol||"")+" · exit "+esc(s.verdict)+" · model limit "+fmtUsd(s.max_safe_size_usd)
                  :"not checked yet";
     return "<li><span><span class='mono'>"+esc(mint.slice(0,8))+"…"+esc(mint.slice(-4))+
       "</span><br><span class='small'>"+label+"</span></span>"+
@@ -538,7 +1186,7 @@ function diffSnapshots(mint,oldSnap,newSnap){
                 fmtUsd(newSnap.liquidity_usd)+" (>30% in one interval)");
   if(oldSnap.max_safe_size_usd&&newSnap.max_safe_size_usd!=null&&
      newSnap.max_safe_size_usd<oldSnap.max_safe_size_usd*0.5)
-    alerts.push(mint+": max safe exit size halved "+fmtUsd(oldSnap.max_safe_size_usd)+
+    alerts.push(mint+": model exit size limit halved "+fmtUsd(oldSnap.max_safe_size_usd)+
                 " → "+fmtUsd(newSnap.max_safe_size_usd));
   for(const k of ["mint_authority_active","freeze_authority_active"])
     if(oldSnap[k]!=null&&newSnap[k]!=null&&oldSnap[k]!==newSnap[k])
@@ -567,14 +1215,18 @@ async function recheckWatch(){
 
 /* ---------- wiring ---------- */
 $("checkBtn").onclick=async()=>{
-  hideError(); $("demoBanner").style.display="none"; saveSettings();
+  hideError(); setBanner(null); saveSettings();
   const mint=$("mint").value.trim(),plan=$("plan").value,key=$("apikey").value.trim();
-  if(!mint){ showError("Paste a Solana mint address first."); return; }
-  if(!key){ showError("Enter your CoinGecko API key, or view the labeled demo fixture."); return; }
+  try{ validateMint(mint); }
+  catch(e){ showError("Paste a valid Solana mint address (base58 public key) first."); return; }
+  let size;
+  try{ size=validateTradeInputs($("side").value,$("size").value); }
+  catch(e){ showError("Intended size must be a finite positive number of USD — no default was substituted."); return; }
+  if(!key){ showError("Enter your CoinGecko API key, or run a saved snapshot / the labeled demo fixture."); return; }
   $("spin").style.display="block";
   try{
-    const {metrics,facts,notes}=await liveCheck(mint,plan,key);
-    render(metrics,facts,notes);
+    const {metrics,facts,notes}=await liveCheck(mint,plan,key,$("side").value,size);
+    render(metrics,facts,notes,"Data checked "+new Date().toISOString()+" (live)");
   }catch(e){
     if(e.status===401||e.status===403)
       showError("CoinGecko rejected the key (HTTP "+e.status+"). Make sure the plan selector matches your key: demo keys use the Demo option; Analyst/Lite/Pro keys use the Analyst option.");
@@ -586,13 +1238,16 @@ $("checkBtn").onclick=async()=>{
   }finally{ $("spin").style.display="none"; }
 };
 $("demoBtn").onclick=()=>{
-  hideError(); $("demoBanner").style.display="block";
+  hideError(); setBanner(DEMO_BANNER_TEXT);
   $("mint").value="DemoMint1111111111111111111111111111111";
-  render(DEMO.metrics,DEMO.facts,[]);
+  render(DEMO.metrics,DEMO.facts,[],"Fixture data — no timestamp, not market data");
 };
+$("snapBonkBtn").onclick=()=>runSnapshot("BONK");
+$("snapUsdcBtn").onclick=()=>runSnapshot("USDC");
 $("watchAddBtn").onclick=()=>{
   const mint=$("mint").value.trim();
-  if(!mint){ showError("Paste a mint address first, then add it to the watchlist."); return; }
+  try{ validateMint(mint); }
+  catch(e){ showError("Paste a valid Solana mint address (base58 public key) first, then add it to the watchlist."); return; }
   if(!watch.includes(mint)){ watch.push(mint); saveWatch(); renderWatch();
     logAlert("Added "+mint+" to watchlist."); }
 };
